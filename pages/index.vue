@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { DropdownMenuItem } from '@nuxt/ui'
 import { computed, ref } from 'vue'
 import { Details, DetailsContent, DetailsSummary } from '@tiptap/extension-details'
 import FileHandler from '@tiptap/extension-file-handler'
@@ -13,19 +14,32 @@ import { useAppToast } from '~/utils/toast'
 import { isPublicHttpsUrl } from '~/utils/uploads'
 
 type EditorCommandChain = {
+  deleteRange: (range: { from: number, to: number }) => EditorCommandChain
   extendMarkRange: (mark: string) => EditorCommandChain
   focus: () => EditorCommandChain
   insertContent: (content: unknown) => EditorCommandChain
+  insertContentAt: (pos: number, content: unknown) => EditorCommandChain
   run: () => boolean
   setImage: (attrs: { src: string }) => EditorCommandChain
   setLink: (attrs: { href: string }) => EditorCommandChain
+  setMeta: (key: string, value: unknown) => EditorCommandChain
 }
 
 interface LooseEditor {
   chain: () => EditorCommandChain
+  state?: {
+    doc: {
+      nodeAt: (pos: number) => { nodeSize: number, textContent: string } | null
+    }
+  }
 }
 
 const toLooseEditor = (editor: unknown) => editor as LooseEditor
+
+type EditorNodeChange = {
+  node: { type?: string } | null
+  pos: number
+}
 
 const config = useRuntimeConfig()
 const toast = useAppToast()
@@ -53,6 +67,8 @@ const tableStriped = ref(true)
 const tableCaption = ref('Table caption')
 const tableAlign = ref<'left' | 'center' | 'right'>('left')
 const activePanel = ref<'preview' | 'source'>('preview')
+const selectedEditorNode = ref<EditorNodeChange | null>(null)
+const activeEditor = ref<unknown>(null)
 
 const content = ref(`<h1>Telegram Rich Text Draft</h1>
 <p>Write a post with <strong>bold text</strong>, <em>italic text</em>, <u>underlined text</u>, <s>strikethrough text</s>, <mark>marked text</mark>, <sub>subscript text</sub>, and <sup>superscript text</sup>.</p>
@@ -123,8 +139,27 @@ const editorExtensions = [
   })
 ]
 
-const insertHtml = (editor: unknown, html: string) => {
-  toLooseEditor(editor).chain().focus().insertContent(html).run()
+const getBlockInsertPosition = (editor: unknown) => {
+  const looseEditor = toLooseEditor(editor)
+  const selectedNode = selectedEditorNode.value
+  if (!selectedNode) return undefined
+
+  const node = looseEditor.state?.doc.nodeAt(selectedNode.pos)
+  if (!node) return undefined
+
+  return selectedNode.pos + node.nodeSize
+}
+
+const insertHtmlAfterBlock = (editor: unknown, html: string) => {
+  const looseEditor = toLooseEditor(editor)
+  const insertPosition = getBlockInsertPosition(editor)
+
+  if (insertPosition === undefined) {
+    looseEditor.chain().focus().insertContent(html).run()
+    return
+  }
+
+  looseEditor.chain().focus().insertContentAt(insertPosition, html).run()
 }
 
 const runEditorAction = (action: () => unknown) => {
@@ -135,39 +170,128 @@ const setPanel = (panel: 'preview' | 'source') => {
   activePanel.value = panel
 }
 
+const setActiveEditor = (editor: unknown) => {
+  activeEditor.value = editor
+}
+
 const setLink = (editor: unknown) => {
   if (!linkUrl.value.trim()) return
   toLooseEditor(editor).chain().focus().extendMarkRange('link').setLink({ href: linkUrl.value.trim() }).run()
 }
 
 const insertCodeBlock = (editor: unknown) => {
-  insertHtml(editor, `<pre><code class="language-${escapeAttribute(codeLanguage.value || 'text')}">  print('pre-formatted fixed-width code block')</code></pre>`)
+  insertHtmlAfterBlock(editor, `<pre><code class="language-${escapeAttribute(codeLanguage.value || 'text')}">  print('pre-formatted fixed-width code block')</code></pre>`)
 }
 
 const insertOrderedList = (editor: unknown) => {
-  insertHtml(editor, `<ol start="${orderedStart.value}" type="${escapeAttribute(orderedType.value)}"${orderedReversed.value ? ' reversed' : ''}><li>ordered list item</li></ol>`)
+  insertHtmlAfterBlock(editor, `<ol start="${orderedStart.value}" type="${escapeAttribute(orderedType.value)}"${orderedReversed.value ? ' reversed' : ''}><li>ordered list item</li></ol>`)
 }
 
 const insertExplicitListItem = (editor: unknown) => {
-  insertHtml(editor, `<ol><li value="${explicitListValue.value}" type="${escapeAttribute(explicitListType.value)}">ordered list item with explicit number</li></ol>`)
+  insertHtmlAfterBlock(editor, `<ol><li value="${explicitListValue.value}" type="${escapeAttribute(explicitListType.value)}">ordered list item with explicit number</li></ol>`)
 }
 
 const insertTaskList = (editor: unknown) => {
-  insertHtml(editor, '<ul><li><input type="checkbox" checked>Checked checkbox</li><li><input type="checkbox">Unchecked checkbox</li></ul>')
+  insertHtmlAfterBlock(editor, '<ul><li><input type="checkbox" checked>Checked checkbox</li><li><input type="checkbox">Unchecked checkbox</li></ul>')
 }
 
 const insertDetails = (editor: unknown) => {
-  insertHtml(editor, `<details><summary>${escapeHtml(detailsSummary.value)}</summary>${escapeHtml(detailsContent.value)}</details>`)
+  insertHtmlAfterBlock(editor, `<details><summary>${escapeHtml(detailsSummary.value)}</summary>${escapeHtml(detailsContent.value)}</details>`)
 }
 
 const insertTable = (editor: unknown) => {
   const attributes = `${tableBordered.value ? ' bordered' : ''}${tableStriped.value ? ' striped' : ''}`
   const caption = tableCaption.value ? `<caption>${escapeHtml(tableCaption.value)}</caption>` : ''
-  insertHtml(
+  insertHtmlAfterBlock(
     editor,
     `<table${attributes}>${caption}<tr><th>Header 1</th><th>Header 2</th></tr><tr><td align="${tableAlign.value}">Value 1</td><td align="right">Value 2</td></tr></table>`
   )
 }
+
+const onEditorNodeChange = (event: EditorNodeChange) => {
+  selectedEditorNode.value = event
+}
+
+const deleteSelectedBlock = (editor: unknown) => {
+  const selectedNode = selectedEditorNode.value
+  if (!selectedNode) return
+
+  const looseEditor = toLooseEditor(editor)
+  const node = looseEditor.state?.doc.nodeAt(selectedNode.pos)
+  if (!node) return
+
+  looseEditor.chain().focus().deleteRange({ from: selectedNode.pos, to: selectedNode.pos + node.nodeSize }).run()
+}
+
+const getBlockInsertItems = (editor: unknown): DropdownMenuItem[][] => [[
+  {
+    type: 'label',
+    label: 'Text'
+  },
+  {
+    label: 'Heading',
+    icon: 'i-lucide-heading-1',
+    onSelect: () => insertHtmlAfterBlock(editor, '<h2>Section heading</h2>')
+  },
+  {
+    label: 'Quote',
+    icon: 'i-lucide-text-quote',
+    onSelect: () => insertHtmlAfterBlock(editor, '<blockquote>Quoted text<cite>Source</cite></blockquote>')
+  },
+  {
+    label: 'Code block',
+    icon: 'i-lucide-code-xml',
+    onSelect: () => insertCodeBlock(editor)
+  }
+], [
+  {
+    type: 'label',
+    label: 'Telegram blocks'
+  },
+  {
+    label: 'Image',
+    icon: 'i-lucide-image-plus',
+    onSelect: () => insertHtmlAfterBlock(editor, `<img src="${escapeAttribute(imageUrl.value)}">`)
+  },
+  {
+    label: 'Checklist',
+    icon: 'i-lucide-list-checks',
+    onSelect: () => insertTaskList(editor)
+  },
+  {
+    label: 'Ordered list',
+    icon: 'i-lucide-list-ordered',
+    onSelect: () => insertOrderedList(editor)
+  },
+  {
+    label: 'Explicit list item',
+    icon: 'i-lucide-list-plus',
+    onSelect: () => insertExplicitListItem(editor)
+  },
+  {
+    label: 'Details',
+    icon: 'i-lucide-list-collapse',
+    onSelect: () => insertDetails(editor)
+  },
+  {
+    label: 'Table',
+    icon: 'i-lucide-table-2',
+    onSelect: () => insertTable(editor)
+  }
+]]
+
+const getBlockActionItems = (editor: unknown): DropdownMenuItem[][] => [[
+  {
+    type: 'label',
+    label: selectedEditorNode.value?.node?.type || 'Block'
+  },
+  {
+    label: 'Delete',
+    icon: 'i-lucide-trash',
+    color: 'error',
+    onSelect: () => deleteSelectedBlock(editor)
+  }
+]]
 
 const addTableRow = () => {
   content.value = content.value.replace(/<\/table>(?![\s\S]*<\/table>)/i, '<tr><td>Value</td><td>Value</td></tr></table>')
@@ -289,116 +413,91 @@ const escapeAttribute = (value: string) => {
           </div>
         </div>
 
-        <UEditor
-          v-slot="{ editor }"
-          v-model="content"
-          content-type="html"
-          placeholder="Write your Telegram post..."
-          :extensions="editorExtensions"
-          class="min-h-[560px] overflow-hidden rounded-lg border border-muted bg-default"
-          :ui="{ base: 'min-h-[480px] px-4 py-5 sm:px-8' }"
-        >
-          <UEditorToolbar
-            :editor="editor"
-            class="border-b border-muted px-3 py-2"
-          />
+        <div class="rounded-lg border border-muted bg-default">
+          <UEditor
+            v-slot="{ editor }"
+            v-model="content"
+            content-type="html"
+            placeholder="Write your Telegram post..."
+            :extensions="editorExtensions"
+            class="min-h-[560px] overflow-visible"
+            :ui="{ base: 'min-h-[500px] px-4 py-5 sm:px-12', content: 'max-w-none' }"
+            @create="({ editor }: { editor: unknown }) => setActiveEditor(editor)"
+          >
+            <div
+              class="flex flex-wrap items-center justify-between gap-2 border-b border-muted bg-muted/20 px-3 py-2"
+              @pointerenter="setActiveEditor(editor)"
+            >
+              <UEditorToolbar
+                :editor="editor"
+                class="min-w-0"
+              />
 
-          <div class="flex flex-wrap items-end gap-2 border-b border-muted bg-muted/25 p-3">
-            <div class="flex overflow-hidden rounded-md ring ring-muted">
-              <UTooltip text="Marked text">
-                <UButton icon="i-lucide-highlighter" variant="ghost" @click="runEditorAction(() => editor.chain().focus().toggleHighlight().run())" />
-              </UTooltip>
-              <UTooltip text="Subscript">
-                <UButton icon="i-lucide-subscript" variant="ghost" @click="runEditorAction(() => editor.chain().focus().toggleSubscript().run())" />
-              </UTooltip>
-              <UTooltip text="Superscript">
-                <UButton icon="i-lucide-superscript" variant="ghost" @click="runEditorAction(() => editor.chain().focus().toggleSuperscript().run())" />
-              </UTooltip>
+              <div class="flex items-center gap-1">
+                <UTooltip text="Marked text">
+                  <UButton icon="i-lucide-highlighter" color="neutral" variant="ghost" size="sm" @click="runEditorAction(() => editor.chain().focus().toggleHighlight().run())" />
+                </UTooltip>
+                <UTooltip text="Subscript">
+                  <UButton icon="i-lucide-subscript" color="neutral" variant="ghost" size="sm" @click="runEditorAction(() => editor.chain().focus().toggleSubscript().run())" />
+                </UTooltip>
+                <UTooltip text="Superscript">
+                  <UButton icon="i-lucide-superscript" color="neutral" variant="ghost" size="sm" @click="runEditorAction(() => editor.chain().focus().toggleSuperscript().run())" />
+                </UTooltip>
+                <UTooltip text="Remove link">
+                  <UButton icon="i-lucide-unlink" color="neutral" variant="ghost" size="sm" @click="runEditorAction(() => editor.chain().focus().unsetLink().run())" />
+                </UTooltip>
+              </div>
             </div>
 
-            <UInput v-model="linkUrl" class="w-56" size="sm" icon="i-lucide-link" />
-            <UButton size="sm" icon="i-lucide-link-2" variant="soft" @click="setLink(editor)">
-              Link
-            </UButton>
-            <UButton size="sm" icon="i-lucide-unlink" variant="ghost" @click="runEditorAction(() => editor.chain().focus().unsetLink().run())" />
-
-            <UInput v-model="imageUrl" class="w-64" size="sm" icon="i-lucide-image" />
-            <UButton size="sm" icon="i-lucide-image-plus" variant="soft" @click="runEditorAction(() => editor.chain().focus().setImage({ src: imageUrl }).run())">
-              Image
-            </UButton>
-
-            <UInput v-model="codeLanguage" class="w-32" size="sm" icon="i-lucide-square-code" />
-            <UButton size="sm" icon="i-lucide-code-xml" variant="soft" @click="insertCodeBlock(editor)">
-              Code block
-            </UButton>
-
-            <UButton size="sm" icon="i-lucide-list-checks" variant="soft" @click="insertTaskList(editor)">
-              Checks
-            </UButton>
-          </div>
-
-          <div class="grid gap-2 border-b border-muted bg-muted/20 p-3 lg:grid-cols-3">
-            <div class="flex flex-wrap items-end gap-2">
-              <UFormField label="Ordered list" class="w-24">
-                <UInputNumber v-model="orderedStart" size="sm" />
-              </UFormField>
-              <UFormField label="Type" class="w-20">
-                <UInput v-model="orderedType" size="sm" />
-              </UFormField>
-              <UCheckbox v-model="orderedReversed" label="Reversed" />
-              <UButton size="sm" icon="i-lucide-list-ordered" variant="soft" @click="insertOrderedList(editor)">
-                Insert
-              </UButton>
-            </div>
-
-            <div class="flex flex-wrap items-end gap-2">
-              <UFormField label="Explicit item" class="w-24">
-                <UInputNumber v-model="explicitListValue" size="sm" />
-              </UFormField>
-              <UFormField label="Type" class="w-20">
-                <UInput v-model="explicitListType" size="sm" />
-              </UFormField>
-              <UButton size="sm" icon="i-lucide-list-plus" variant="soft" @click="insertExplicitListItem(editor)">
-                Insert
-              </UButton>
-            </div>
-
-            <div class="flex flex-wrap items-end gap-2">
-              <UFormField label="Details summary" class="min-w-36 flex-1">
-                <UInput v-model="detailsSummary" size="sm" />
-              </UFormField>
-              <UFormField label="Content" class="min-w-32 flex-1">
-                <UInput v-model="detailsContent" size="sm" />
-              </UFormField>
-              <UButton size="sm" icon="i-lucide-list-collapse" variant="soft" @click="insertDetails(editor)">
-                Details
-              </UButton>
-            </div>
-          </div>
-
-          <div class="flex flex-wrap items-end gap-2 border-b border-muted bg-muted/15 p-3">
-            <UFormField label="Table caption" class="w-48">
-              <UInput v-model="tableCaption" size="sm" />
-            </UFormField>
-            <USelect
-              v-model="tableAlign"
-              size="sm"
-              class="w-32"
-              :items="['left', 'center', 'right']"
+            <UEditorToolbar
+              :editor="editor"
+              layout="bubble"
             />
-            <UCheckbox v-model="tableBordered" label="Bordered" />
-            <UCheckbox v-model="tableStriped" label="Striped" />
-            <UButton size="sm" icon="i-lucide-table-2" variant="soft" @click="insertTable(editor)">
-              Table
-            </UButton>
-            <UButton size="sm" icon="i-lucide-rows-3" variant="ghost" :disabled="!content.includes('</table>')" @click="addTableRow">
-              Row
-            </UButton>
-            <UButton size="sm" icon="i-lucide-columns-3" variant="ghost" :disabled="!content.includes('</tr>')" @click="addTableColumn">
-              Column
-            </UButton>
-          </div>
-        </UEditor>
+
+            <UEditorDragHandle
+              v-slot="{ ui, onClick }"
+              :editor="editor"
+              @node-change="onEditorNodeChange"
+            >
+              <UDropdownMenu
+                :modal="false"
+                :items="getBlockInsertItems(editor)"
+                :content="{ side: 'left', align: 'start', sideOffset: 8 }"
+                :ui="{ content: 'w-56', label: 'text-xs' }"
+              >
+                <UButton
+                  data-testid="block-add-button"
+                  icon="i-lucide-plus"
+                  color="neutral"
+                  variant="ghost"
+                  size="sm"
+                  :class="ui.handle()"
+                  @click="() => { setActiveEditor(editor); onClick() }"
+                />
+              </UDropdownMenu>
+
+              <UDropdownMenu
+                v-slot="{ open }"
+                :modal="false"
+                :items="getBlockActionItems(editor)"
+                :content="{ side: 'left', align: 'start', sideOffset: 8 }"
+                :ui="{ content: 'w-44', label: 'text-xs' }"
+                @update:open="editor.chain().setMeta('lockDragHandle', $event).run()"
+              >
+                <UButton
+                  data-testid="block-action-button"
+                  color="neutral"
+                  variant="ghost"
+                  active-variant="soft"
+                  size="sm"
+                  icon="i-lucide-grip-vertical"
+                  :active="open"
+                  :class="ui.handle()"
+                />
+              </UDropdownMenu>
+            </UEditorDragHandle>
+          </UEditor>
+        </div>
       </section>
 
       <aside class="space-y-4 xl:sticky xl:top-5 xl:self-start">
@@ -447,6 +546,82 @@ const escapeAttribute = (value: string) => {
               rows="22"
               class="w-full resize-y rounded-md bg-default px-3 py-2 font-mono text-sm text-default ring ring-inset ring-accented outline-primary/25 transition-colors focus-visible:outline-3 focus-visible:ring-primary"
             />
+          </div>
+        </div>
+
+        <div class="rounded-lg border border-muted bg-default p-3">
+          <div class="mb-3 flex items-center justify-between">
+            <h2 class="text-sm font-semibold text-highlighted">
+              Insert settings
+            </h2>
+            <UBadge color="neutral" variant="soft">
+              + menu
+            </UBadge>
+          </div>
+
+          <div class="space-y-3">
+            <UFormField label="Link URL">
+              <div class="flex gap-2">
+                <UInput v-model="linkUrl" class="min-w-0 flex-1" size="sm" icon="i-lucide-link" />
+                <UButton size="sm" icon="i-lucide-link-2" variant="soft" :disabled="!activeEditor" @click="setLink(activeEditor)">
+                  Apply
+                </UButton>
+              </div>
+            </UFormField>
+
+            <UFormField label="Image URL">
+              <UInput v-model="imageUrl" size="sm" icon="i-lucide-image" />
+            </UFormField>
+
+            <div class="grid grid-cols-2 gap-2">
+              <UFormField label="Code language">
+                <UInput v-model="codeLanguage" size="sm" icon="i-lucide-square-code" />
+              </UFormField>
+              <UFormField label="List start">
+                <UInputNumber v-model="orderedStart" size="sm" />
+              </UFormField>
+              <UFormField label="List type">
+                <UInput v-model="orderedType" size="sm" />
+              </UFormField>
+              <UFormField label="Explicit value">
+                <UInputNumber v-model="explicitListValue" size="sm" />
+              </UFormField>
+              <UFormField label="Explicit type">
+                <UInput v-model="explicitListType" size="sm" />
+              </UFormField>
+              <UFormField label="Cell align">
+                <USelect
+                  v-model="tableAlign"
+                  size="sm"
+                  :items="['left', 'center', 'right']"
+                />
+              </UFormField>
+            </div>
+
+            <div class="flex flex-wrap gap-3">
+              <UCheckbox v-model="orderedReversed" label="Reversed list" />
+              <UCheckbox v-model="tableBordered" label="Bordered table" />
+              <UCheckbox v-model="tableStriped" label="Striped table" />
+            </div>
+
+            <UFormField label="Details summary">
+              <UInput v-model="detailsSummary" size="sm" />
+            </UFormField>
+            <UFormField label="Details content">
+              <UInput v-model="detailsContent" size="sm" />
+            </UFormField>
+            <UFormField label="Table caption">
+              <UInput v-model="tableCaption" size="sm" />
+            </UFormField>
+
+            <div class="flex gap-2">
+              <UButton size="sm" icon="i-lucide-rows-3" variant="ghost" :disabled="!content.includes('</table>')" @click="addTableRow">
+                Row
+              </UButton>
+              <UButton size="sm" icon="i-lucide-columns-3" variant="ghost" :disabled="!content.includes('</tr>')" @click="addTableColumn">
+                Column
+              </UButton>
+            </div>
           </div>
         </div>
 

@@ -11,8 +11,14 @@ test('editor can prepare a Telegram rich message', async ({ page }) => {
   await page.goto('/', { waitUntil: 'networkidle' })
   await page.getByLabel('Bot token').fill('123456:abcdefghijklmnopqrstuvwxyz')
   await page.getByLabel('Channel or chat').fill('@channel')
+
+  await page.locator('.ProseMirror h1').hover()
+  await page.getByTestId('block-add-button').click()
+  await page.getByRole('menuitem', { name: 'Checklist' }).click()
+
   await page.getByTestId('source-tab').click()
   await expect(page.getByTestId('source-html')).toBeVisible()
+  await expect(page.getByTestId('source-html')).toHaveValue(/Checked checkbox/)
   await page.getByTestId('source-html').fill('<h1>Post</h1><p>Hello <strong>Telegram</strong></p>')
   await page.getByTestId('preview-tab').click()
 
