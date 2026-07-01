@@ -61,6 +61,46 @@ The app is intentionally small and layered:
 - When modifying Nuxt UI components, use the `nuxt_ui` MCP server and verify current component APIs.
 - Keep editor helper functions small and explicit. If a feature affects the final Telegram payload, add or update tests in `tests/telegramHtml.test.ts` or `tests/telegramApi.test.ts`.
 
+## Editor UX Requirements
+
+The editor is the primary product. Every UI change, new feature, or interaction must behave like a modern native rich text editor rather than a traditional web form.
+
+Requirements:
+
+- Every editing interaction should feel equivalent to desktop editors such as Notion, Google Docs, Apple Notes, Microsoft Word, or VS Code where appropriate.
+- Editing workflows should minimize clicks and avoid modal dialogs unless absolutely necessary.
+- Context-aware UI is preferred over permanent toolbars.
+- When the user selects an existing element, show contextual editing controls instead of requiring the user to recreate the element.
+
+Examples:
+
+- Selecting an existing link should immediately show a floating context menu with actions such as Edit Link, Open Link, Copy Link, Remove Link, and additional link settings.
+- Selecting a code block should display a contextual toolbar with language selection, copy button, formatting options, and block-specific actions.
+- Selecting an image should reveal resize handles, alignment controls, alt text editing, replace image, caption editing, and delete actions.
+- Selecting tables, lists, quotes, task lists, spoilers, expandable sections, or other supported blocks should display controls specific to that block.
+- Slash commands, floating toolbars, bubble menus, drag handles, inline insertion controls, keyboard shortcuts, and contextual popovers should be preferred over adding permanent buttons whenever appropriate.
+- Editing existing content must always be easier than deleting and recreating it.
+
+Interaction principles:
+
+- Never require unnecessary navigation away from the editor.
+- Keep the user's focus inside the editing surface.
+- Every interaction should provide immediate visual feedback.
+- Frequently used actions should be available directly where the user is working.
+- Avoid interrupting the editing flow with unnecessary confirmation dialogs.
+- The editor should feel fast, discoverable, and predictable.
+
+When implementing new editor functionality:
+
+- First determine how the feature behaves in leading rich text editors.
+- Prefer native Tiptap capabilities before creating custom implementations.
+- Reuse BubbleMenu, FloatingMenu, NodeView, DragHandle, and other editor-native interaction patterns whenever possible.
+- Any new content type should include an intuitive contextual editing experience, not just insertion support.
+- Every new editor feature should support both mouse and keyboard workflows.
+- Desktop and mobile interactions should both feel native to their respective platforms.
+
+This native-editor experience is a core project requirement and takes precedence over adding additional buttons, dialogs, or settings panels.
+
 ## Backend
 
 - Server code runs through Nuxt Nitro event handlers.
