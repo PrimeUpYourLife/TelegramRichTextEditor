@@ -27,9 +27,30 @@ html {
 }
 
 .telegram-preview blockquote {
-  border-inline-start: 3px solid var(--ui-border-accented);
+  border-inline-start: 4px solid var(--ui-border-accented);
+  color: var(--ui-text);
+  padding-inline-start: 1rem;
+}
+
+.telegram-preview blockquote :where(p, ul, ol, blockquote, pre) {
+  margin-block: 0.6rem;
+}
+
+.telegram-preview blockquote cite {
   color: var(--ui-text-muted);
-  padding-inline-start: 0.9rem;
+  display: block;
+  font-style: normal;
+  margin-block-start: 0.85rem;
+}
+
+.telegram-preview blockquote > p:last-child:not(:only-child) {
+  color: var(--ui-text-muted);
+}
+
+.telegram-preview blockquote blockquote {
+  border-inline-start-width: 3px;
+  color: var(--ui-text-muted);
+  font-style: italic;
 }
 
 .telegram-preview code {
