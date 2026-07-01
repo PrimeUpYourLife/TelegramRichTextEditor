@@ -33,6 +33,7 @@ type EditorCommandChain = {
   setImage: (attrs: { src: string }) => EditorCommandChain
   setLink: (attrs: { href: string }) => EditorCommandChain
   setMeta: (key: string, value: unknown) => EditorCommandChain
+  unsetLink: () => EditorCommandChain
   toggleHighlight: () => EditorCommandChain
   toggleSubscript: () => EditorCommandChain
   toggleSuperscript: () => EditorCommandChain
@@ -42,14 +43,17 @@ type EditorCommandChain = {
 
 interface LooseEditor {
   chain: () => EditorCommandChain
+  getAttributes?: (name: string) => Record<string, unknown>
   isActive?: (name: string) => boolean
   state?: {
     selection: {
       empty?: boolean
       from: number
+      to: number
     }
     doc: {
       nodeAt: (pos: number) => { attrs?: Record<string, unknown>, nodeSize: number, textContent: string, type?: { name?: string } } | null
+      textBetween: (from: number, to: number, blockSeparator?: string, leafText?: string) => string
     }
   }
 }
@@ -79,6 +83,7 @@ const skipEntityDetection = ref(false)
 const isSending = ref(false)
 
 const linkUrl = ref('https://t.me/')
+const linkTitle = ref('')
 const imageUrl = ref('https://telegram.org/example/photo.jpg')
 const codeLanguage = ref('python')
 const orderedStart = ref(3)
@@ -204,6 +209,33 @@ const setActiveEditor = (editor: unknown) => {
 const setLink = (editor: unknown) => {
   if (!linkUrl.value.trim()) return
   toLooseEditor(editor).chain().focus().extendMarkRange('link').setLink({ href: linkUrl.value.trim() }).run()
+}
+
+const getSelectedText = (editor: unknown) => {
+  const looseEditor = toLooseEditor(editor)
+  const selection = looseEditor.state?.selection
+  if (!selection || selection.empty) return ''
+
+  return looseEditor.state?.doc.textBetween(selection.from, selection.to, ' ', ' ') || ''
+}
+
+const syncLinkEditorFields = (editor: unknown) => {
+  const looseEditor = toLooseEditor(editor)
+  const href = looseEditor.getAttributes?.('link')?.href
+  linkUrl.value = typeof href === 'string' && href ? href : linkUrl.value
+  linkTitle.value = getSelectedText(editor)
+}
+
+const applySelectedLink = (editor: unknown) => {
+  const href = linkUrl.value.trim()
+  const title = linkTitle.value.trim()
+  if (!href || !title) return
+
+  toLooseEditor(editor).chain().focus().insertContent(`<a href="${escapeAttribute(href)}">${escapeHtml(title)}</a>`).run()
+}
+
+const removeSelectedLink = (editor: unknown) => {
+  toLooseEditor(editor).chain().focus().extendMarkRange('link').unsetLink().run()
 }
 
 const insertCodeBlock = (editor: unknown) => {
@@ -444,8 +476,8 @@ const getSelectionToolbarItems = (editor: unknown): EditorToolbarItem[][] => [[
   {
     icon: 'i-lucide-link',
     tooltip: { text: 'Link' },
-    kind: 'link',
-    href: linkUrl.value
+    active: Boolean(toLooseEditor(editor).isActive?.('link')),
+    slot: 'linkEditor'
   },
   {
     icon: 'i-lucide-image',
@@ -768,7 +800,73 @@ const escapeAttribute = (value: string) => {
               layout="bubble"
               :should-show="shouldShowTextToolbar"
               :ui="{ base: 'max-w-[calc(100vw-2rem)] flex-wrap' }"
-            />
+            >
+              <template #linkEditor>
+                <UPopover
+                  :modal="false"
+                  :content="{ align: 'start', side: 'bottom', sideOffset: 8 }"
+                  :ui="{ content: 'w-72 p-3' }"
+                  @update:open="(open: boolean) => open && syncLinkEditorFields(editor)"
+                >
+                  <UTooltip text="Link">
+                    <UButton
+                      icon="i-lucide-link"
+                      color="neutral"
+                      variant="ghost"
+                      active-variant="soft"
+                      size="sm"
+                      :active="Boolean(toLooseEditor(editor).isActive?.('link'))"
+                    />
+                  </UTooltip>
+
+                  <template #content="{ close }">
+                    <div class="space-y-3">
+                      <UFormField label="URL">
+                        <UInput
+                          v-model="linkUrl"
+                          size="sm"
+                          icon="i-lucide-link"
+                          autocomplete="off"
+                          @keydown.enter.prevent="() => { applySelectedLink(editor); close() }"
+                        />
+                      </UFormField>
+
+                      <UFormField label="Title">
+                        <UInput
+                          v-model="linkTitle"
+                          size="sm"
+                          icon="i-lucide-text-cursor-input"
+                          autocomplete="off"
+                          @keydown.enter.prevent="() => { applySelectedLink(editor); close() }"
+                        />
+                      </UFormField>
+
+                      <div class="flex items-center justify-between gap-2">
+                        <UButton
+                          icon="i-lucide-unlink"
+                          color="neutral"
+                          variant="ghost"
+                          size="sm"
+                          :disabled="!toLooseEditor(editor).isActive?.('link')"
+                          @click="() => { removeSelectedLink(editor); close() }"
+                        >
+                          Remove
+                        </UButton>
+
+                        <UButton
+                          icon="i-lucide-check"
+                          size="sm"
+                          :disabled="!linkUrl.trim() || !linkTitle.trim()"
+                          @click="() => { applySelectedLink(editor); close() }"
+                        >
+                          Apply
+                        </UButton>
+                      </div>
+                    </div>
+                  </template>
+                </UPopover>
+              </template>
+            </UEditorToolbar>
 
             <UEditorToolbar
               :editor="editor"
