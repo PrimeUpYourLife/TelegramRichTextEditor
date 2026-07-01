@@ -67,6 +67,15 @@ describe('prepareTelegramHtml', () => {
     expect(result.html).toBe('<blockquote><p>Quote line</p><cite>Author Name</cite></blockquote>')
   })
 
+  it('keeps only the final marked blockquote row as the author', () => {
+    const input = '<blockquote><p data-telegram-author="true">Quote line</p><p data-telegram-author="true">Author Name</p></blockquote>'
+
+    const result = prepareTelegramHtml(input)
+
+    expect(result.errors).toEqual([])
+    expect(result.html).toBe('<blockquote><p>Quote line</p><cite>Author Name</cite></blockquote>')
+  })
+
   it('blocks non-public media urls before send', () => {
     expect(prepareTelegramHtml('<img src="data:image/png;base64,abc">').errors[0]).toContain('HTTP or HTTPS')
     expect(prepareTelegramHtml('<img src="http://localhost:3000/uploads/a.png">').errors[0]).toContain('localhost')

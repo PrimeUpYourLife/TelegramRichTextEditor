@@ -39,12 +39,16 @@ html {
 .telegram-preview blockquote cite {
   color: var(--ui-text-muted);
   display: block;
+  font-size: 0.88em;
   font-style: normal;
   margin-block-start: 0.85rem;
 }
 
-.telegram-preview blockquote > p:last-child:not(:only-child) {
+.telegram-preview blockquote p[data-telegram-author="true"],
+.tiptap blockquote p[data-telegram-author="true"],
+.ProseMirror blockquote p[data-telegram-author="true"] {
   color: var(--ui-text-muted);
+  font-size: 0.88em;
 }
 
 .telegram-preview blockquote blockquote {

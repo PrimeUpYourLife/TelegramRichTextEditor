@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { DropdownMenuItem, EditorToolbarItem } from '@nuxt/ui'
-import { computed, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { Details, DetailsContent, DetailsSummary } from '@tiptap/extension-details'
 import FileHandler from '@tiptap/extension-file-handler'
 import Highlight from '@tiptap/extension-highlight'
@@ -15,11 +15,43 @@ import { prepareTelegramHtml } from '~/utils/telegramHtml'
 import { useAppToast } from '~/utils/toast'
 import { isPublicHttpsUrl } from '~/utils/uploads'
 
+type ProseMirrorNode = {
+  attrs: Record<string, unknown>
+  nodeAt?: (pos: number) => ProseMirrorNode | null
+  type: { name?: string }
+  descendants: (
+    callback: (node: ProseMirrorNode, pos: number, parent: unknown) => boolean | undefined
+  ) => void
+}
+
+type ResolvedEditorPosition = {
+  depth: number
+  before: (depth: number) => number
+  after: (depth: number) => number
+  node: (depth: number) => ProseMirrorNode
+}
+
+type SelectedBlockquote = {
+  node: ProseMirrorNode & { nodeAt: (pos: number) => ProseMirrorNode | null }
+  pos: number
+}
+
 type EditorCommandChain = {
   addColumnAfter: () => EditorCommandChain
   addColumnBefore: () => EditorCommandChain
   addRowAfter: () => EditorCommandChain
   addRowBefore: () => EditorCommandChain
+  command: (action: (props: {
+    state: {
+      selection: {
+        $from: ResolvedEditorPosition
+      }
+    }
+    tr: {
+      setNodeMarkup: (pos: number, type?: unknown, attrs?: Record<string, unknown>) => void
+    }
+    dispatch?: (tr: unknown) => void
+  }) => boolean) => EditorCommandChain
   deleteRange: (range: { from: number, to: number }) => EditorCommandChain
   deleteColumn: () => EditorCommandChain
   deleteRow: () => EditorCommandChain
@@ -49,6 +81,7 @@ interface LooseEditor {
   isActive?: (name: string, attributes?: Record<string, unknown>) => boolean
   state?: {
     selection: {
+      $from?: ResolvedEditorPosition
       empty?: boolean
       from: number
       to: number
@@ -98,6 +131,7 @@ const detailsContent = ref('Content')
 const activePanel = ref<'preview' | 'source'>('preview')
 const selectedEditorNode = ref<EditorNodeChange | null>(null)
 const activeEditor = ref<unknown>(null)
+const selectionContextVersion = ref(0)
 
 const content = ref(`<h1>Telegram Rich Text Draft</h1>
 <p>Write a post with <strong>bold text</strong>, <em>italic text</em>, <u>underlined text</u>, <s>strikethrough text</s>, <mark>marked text</mark>, <sub>subscript text</sub>, and <sup>superscript text</sup>.</p>
@@ -223,6 +257,23 @@ const setActiveEditor = (editor: unknown) => {
   activeEditor.value = editor
 }
 
+const onEditorSelectionUpdate = ({ editor }: { editor: unknown }) => {
+  setActiveEditor(editor)
+  selectionContextVersion.value += 1
+}
+
+const onDocumentSelectionChange = () => {
+  selectionContextVersion.value += 1
+}
+
+onMounted(() => {
+  document.addEventListener('selectionchange', onDocumentSelectionChange)
+})
+
+onUnmounted(() => {
+  document.removeEventListener('selectionchange', onDocumentSelectionChange)
+})
+
 const setLink = (editor: unknown) => {
   if (!linkUrl.value.trim()) return
   toLooseEditor(editor).chain().focus().extendMarkRange('link').setLink({ href: linkUrl.value.trim() }).run()
@@ -256,17 +307,88 @@ const removeSelectedLink = (editor: unknown) => {
 }
 
 const isSelectionInBlockquote = (editor: unknown) => {
-  return Boolean(toLooseEditor(editor).isActive?.('blockquote'))
+  return Boolean(toLooseEditor(editor).isActive?.('blockquote')) || isDomSelectionInBlockquote()
+}
+
+const isDomSelectionInBlockquote = () => {
+  if (!import.meta.client) return false
+
+  const selection = window.getSelection()
+  const anchor = selection?.anchorNode
+  const focus = selection?.focusNode
+
+  return Boolean(getClosestElement(anchor)?.closest('blockquote') || getClosestElement(focus)?.closest('blockquote'))
+}
+
+const getClosestElement = (node: Node | null | undefined) => {
+  if (!node) return null
+  return node.nodeType === Node.ELEMENT_NODE ? node as Element : node.parentElement
 }
 
 const isSelectionQuoteAuthor = (editor: unknown) => {
-  return toLooseEditor(editor).getAttributes?.('paragraph')?.telegramAuthor === 'true'
+  return getSelectedBlockquoteLastDirectParagraph(editor)?.attrs.telegramAuthor === 'true'
 }
 
-const markSelectionAsQuoteAuthor = (editor: unknown) => {
+const getSelectedBlockquoteLastDirectParagraph = (editor: unknown) => {
+  const position = toLooseEditor(editor).state?.selection.$from
+  if (!position) return undefined
+
+  const blockquote = findSelectionBlockquote(position)
+  if (!blockquote) return undefined
+
+  let lastDirectParagraph: ProseMirrorNode | undefined
+  blockquote.node.descendants((node, _offset, parent) => {
+    if (node.type.name === 'paragraph' && parent === blockquote.node) {
+      lastDirectParagraph = node
+    }
+  })
+
+  return lastDirectParagraph
+}
+
+const updateSelectedBlockquoteAuthor = (editor: unknown, withAuthor: boolean) => {
   if (!isSelectionInBlockquote(editor)) return
 
-  toLooseEditor(editor).chain().focus().updateAttributes('paragraph', { telegramAuthor: 'true' }).run()
+  toLooseEditor(editor).chain().focus().command(({ state, tr, dispatch }) => {
+    const blockquote = findSelectionBlockquote(state.selection.$from)
+    if (!blockquote) return false
+
+    let lastDirectParagraphPos: number | undefined
+
+    blockquote.node.descendants((node, offset, parent) => {
+      if (node.type.name !== 'paragraph') return
+
+      const pos = blockquote.pos + 1 + offset
+      const nextAttrs = { ...node.attrs, telegramAuthor: null }
+      tr.setNodeMarkup(pos, undefined, nextAttrs)
+
+      if (parent === blockquote.node) {
+        lastDirectParagraphPos = pos
+      }
+    })
+
+    if (withAuthor && lastDirectParagraphPos !== undefined) {
+      const paragraph = blockquote.node.nodeAt(lastDirectParagraphPos - blockquote.pos - 1)
+      tr.setNodeMarkup(lastDirectParagraphPos, undefined, { ...paragraph?.attrs, telegramAuthor: 'true' })
+    }
+
+    dispatch?.(tr)
+    return true
+  }).run()
+}
+
+const findSelectionBlockquote = (position: ResolvedEditorPosition): SelectedBlockquote | undefined => {
+  for (let depth = position.depth; depth > 0; depth -= 1) {
+    const node = position.node(depth)
+    if (node.type.name === 'blockquote' && node.nodeAt) {
+      return {
+        node: node as ProseMirrorNode & { nodeAt: (pos: number) => ProseMirrorNode | null },
+        pos: position.before(depth)
+      }
+    }
+  }
+
+  return undefined
 }
 
 const insertCodeBlock = (editor: unknown) => {
@@ -378,20 +500,30 @@ const getBlockActionItems = (editor: unknown): DropdownMenuItem[][] => [[
   }
 ]]
 
-const getBlockquoteChildren = (editor: unknown): EditorToolbarItem[] | undefined => {
+const getBlockquoteVariantItems = (editor: unknown): DropdownMenuItem[][] | undefined => {
   if (!isSelectionInBlockquote(editor)) return undefined
 
-  return [{
-    label: 'Author',
+  return [[{
+    label: 'Normal quote',
+    icon: 'i-lucide-text-quote',
+    active: !isSelectionQuoteAuthor(editor),
+    onSelect: () => {
+      updateSelectedBlockquoteAuthor(editor, false)
+    }
+  }, {
+    label: 'Quote with author',
     icon: 'i-lucide-signature',
     active: isSelectionQuoteAuthor(editor),
-    onClick: () => {
-      markSelectionAsQuoteAuthor(editor)
+    onSelect: () => {
+      updateSelectedBlockquoteAuthor(editor, true)
     }
-  }]
+  }]]
 }
 
-const getSelectionToolbarItems = (editor: unknown): EditorToolbarItem[][] => [[
+const getSelectionToolbarItems = (editor: unknown): EditorToolbarItem[][] => {
+  const inBlockquote = selectionContextVersion.value >= 0 && isSelectionInBlockquote(editor)
+
+  return [[
   {
     label: 'Paragraph',
     icon: 'i-lucide-type',
@@ -452,8 +584,7 @@ const getSelectionToolbarItems = (editor: unknown): EditorToolbarItem[][] => [[
       {
         label: 'Blockquote',
         icon: 'i-lucide-text-quote',
-        kind: 'blockquote',
-        children: getBlockquoteChildren(editor)
+        kind: 'blockquote'
       },
       {
         label: 'Code block',
@@ -461,7 +592,15 @@ const getSelectionToolbarItems = (editor: unknown): EditorToolbarItem[][] => [[
         kind: 'codeBlock'
       }
     ]]
-  }
+  },
+  ...inBlockquote
+    ? [{
+        label: 'Blockquote',
+        icon: 'i-lucide-text-quote',
+        active: true,
+        items: getBlockquoteVariantItems(editor)
+      }]
+    : []
 ], [
   {
     icon: 'i-lucide-bold',
@@ -530,7 +669,8 @@ const getSelectionToolbarItems = (editor: unknown): EditorToolbarItem[][] => [[
     kind: 'image',
     src: imageUrl.value
   }
-]]
+  ]]
+}
 
 const getImageNodeRange = (editor: unknown) => {
   const looseEditor = toLooseEditor(editor)
@@ -813,6 +953,7 @@ const escapeAttribute = (value: string) => {
             :extensions="editorExtensions"
             class="min-h-[560px] overflow-visible"
             :ui="{ base: 'min-h-[500px] px-4 py-5 sm:px-12', content: 'max-w-none' }"
+            :on-selection-update="onEditorSelectionUpdate"
             @create="({ editor }: { editor: unknown }) => setActiveEditor(editor)"
           >
             <div

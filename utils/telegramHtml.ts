@@ -1,5 +1,5 @@
 import sanitizeHtml from 'sanitize-html'
-import { parse } from 'node-html-parser'
+import { HTMLElement, parse } from 'node-html-parser'
 
 export interface TelegramHtmlResult {
   html: string
@@ -192,8 +192,21 @@ export function normalizeQuoteAuthors(input: string) {
     }
   })
 
-  for (const author of root.querySelectorAll('blockquote p[data-telegram-author="true"]')) {
-    author.replaceWith(`<cite>${author.innerHTML}</cite>`)
+  for (const quote of root.querySelectorAll('blockquote')) {
+    const directAuthorRows = quote.childNodes.filter((child): child is HTMLElement => {
+      return child instanceof HTMLElement
+        && child.tagName === 'P'
+        && child.getAttribute('data-telegram-author') === 'true'
+    })
+    const author = directAuthorRows.at(-1)
+
+    for (const row of directAuthorRows) {
+      row.removeAttribute('data-telegram-author')
+    }
+
+    if (author) {
+      author.replaceWith(`<cite>${author.innerHTML}</cite>`)
+    }
   }
 
   return root.toString()
