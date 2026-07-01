@@ -8,8 +8,8 @@ import Superscript from '@tiptap/extension-superscript'
 import TaskItem from '@tiptap/extension-task-item'
 import TaskList from '@tiptap/extension-task-list'
 import { useRuntimeConfig } from '#imports'
-import { useToast } from '#ui/composables'
 import { prepareTelegramHtml } from '~/utils/telegramHtml'
+import { useAppToast } from '~/utils/toast'
 import { isPublicHttpsUrl } from '~/utils/uploads'
 
 type EditorCommandChain = {
@@ -28,7 +28,7 @@ interface LooseEditor {
 const toLooseEditor = (editor: unknown) => editor as LooseEditor
 
 const config = useRuntimeConfig()
-const toast = useToast()
+const toast = useAppToast()
 
 const botToken = ref('')
 const chatId = ref('')
