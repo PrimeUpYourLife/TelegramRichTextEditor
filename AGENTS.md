@@ -1,0 +1,171 @@
+# AGENTS.md
+
+## Overview
+
+TelegramRichTextEditor is a Nuxt application for drafting, previewing, validating, uploading media for, and sending Telegram rich text posts. The main user workflow is:
+
+1. Edit rich content in the browser.
+2. Convert that editor HTML into Telegram-compatible rich HTML.
+3. Validate message size, block count, supported tags, supported attributes, and public media URLs.
+4. Send the sanitized payload to Telegram's `sendRichMessage` Bot API endpoint.
+
+Keep changes focused on preserving Telegram compatibility and the existing Nuxt UI/Tiptap editing experience.
+
+## Tech Stack
+
+- Package manager: `pnpm@10.30.1`.
+- Framework: Nuxt 4 with Nitro server routes.
+- Language: TypeScript in strict mode.
+- UI: Vue 3, Nuxt UI 4, Tailwind CSS 4, Iconify Lucide icons.
+- Editor: Nuxt UI editor integration with Tiptap extensions for highlight, subscript, superscript, task lists, details, and image paste handling.
+- HTML processing: `sanitize-html` and `node-html-parser`.
+- Testing: Vitest for unit tests and Playwright for end-to-end tests.
+- Linting and type checks: Nuxt ESLint and `nuxt typecheck`.
+
+## Structure
+
+- `app.vue`: Nuxt shell.
+- `pages/index.vue`: Main editor page, toolbar actions, preview/source panels, upload insertion, send form, and Telegram send action.
+- `assets/css/main.css`: Tailwind/Nuxt UI imports and Telegram preview styling.
+- `app.config.ts`: Nuxt UI theme colors.
+- `nuxt.config.ts`: Nuxt modules, runtime config, TypeScript strictness, and Vite optimization entries for editor dependencies.
+- `utils/telegramHtml.ts`: Telegram HTML normalization, sanitization, warning generation, and validation.
+- `utils/telegramApi.ts`: Bot token validation, Telegram request payload construction, and API error normalization.
+- `utils/uploads.ts`: Upload MIME validation, extension mapping, public URL construction, and public HTTPS checks.
+- `server/api/telegram/send-rich-message.post.ts`: Server endpoint that validates and forwards rich messages to Telegram.
+- `server/api/uploads/image.post.ts`: Multipart image upload endpoint.
+- `server/routes/uploads/[name].get.ts`: Static upload serving route with safe basename handling and cache headers.
+- `tests/*.test.ts`: Unit tests for Telegram HTML, Telegram API payloads, and upload helpers.
+- `e2e/editor.spec.ts`: Playwright editor coverage.
+
+## Architecture
+
+The app is intentionally small and layered:
+
+- Browser state lives in `pages/index.vue` using Vue refs and computed values.
+- Editor commands insert HTML fragments, then the shared export utility sanitizes the resulting content.
+- Shared validation logic belongs in `utils/` so both UI previews and server-side send validation use the same rules.
+- Nitro API routes are thin wrappers around shared utilities. Keep business logic out of route handlers where possible.
+- Runtime config controls deployment-specific values:
+  - `NUXT_UPLOAD_DIR` or `runtimeConfig.uploadDir` stores uploaded files, defaulting to `.data/uploads`.
+  - `NUXT_PUBLIC_SITE_URL` or `runtimeConfig.public.siteUrl` should be a public HTTPS origin when uploaded media must be sent to Telegram.
+
+## Frontend
+
+- The main screen should remain the usable editor, not a marketing landing page.
+- Use Nuxt UI components consistently for forms, buttons, panels, tabs, toggles, toasts, and editor controls.
+- Use Lucide icons through Iconify classes, such as `i-lucide-send`.
+- Keep layout dense, responsive, and task-focused.
+- Do not place cards inside cards or add decorative-only gradients/orbs.
+- Validate UI text at mobile and desktop widths; controls must not overlap or resize unexpectedly.
+- When modifying Nuxt UI components, use the `nuxt_ui` MCP server and verify current component APIs.
+- Keep editor helper functions small and explicit. If a feature affects the final Telegram payload, add or update tests in `tests/telegramHtml.test.ts` or `tests/telegramApi.test.ts`.
+
+## Backend
+
+- Server code runs through Nuxt Nitro event handlers.
+- `send-rich-message.post.ts` must never trust client-side validation; always rebuild and validate the Telegram payload server-side.
+- Do not log bot tokens, chat IDs, or raw Telegram request URLs containing tokens.
+- Uploads must continue to enforce MIME type allowlisting and the 8 MB limit.
+- Serving uploads must avoid path traversal; keep using `basename` or an equivalent safe lookup.
+- Any server route that accepts user input should produce clear HTTP errors with appropriate status codes.
+
+## Export Pipeline
+
+The export pipeline centers on `prepareTelegramHtml(input, publicMediaRequired)`:
+
+1. Normalize Tiptap task-list markup into Telegram checkbox HTML with `normalizeTaskLists`.
+2. Sanitize to the supported Telegram rich HTML tag and attribute allowlist.
+3. Transform equivalent tags, such as `b` to `strong` and `i` to `em`.
+4. Validate empty content, max rich-message size, media URL requirements, and rich block count.
+5. Return `{ html, warnings, errors }`.
+
+Important requirements:
+
+- Keep the frontend preview and backend send path using the same utility behavior.
+- Media sent to Telegram must be public HTTP(S), and public deployment media should use HTTPS.
+- Unsupported tags or attributes may be stripped, but the user should receive warnings where compatibility changes are likely.
+- Telegram size and block-count limits are enforced before sending.
+- When changing supported tags, attributes, transforms, or media validation, add unit tests that cover both allowed and rejected cases.
+
+## Code Change Requirements
+
+- Use TypeScript and preserve strict type checking.
+- Prefer existing utilities and patterns over introducing new abstractions.
+- Keep API route handlers thin and move reusable logic into `utils/`.
+- Keep secrets out of source files, tests, logs, screenshots, and commit messages.
+- Avoid unrelated refactors and formatting churn.
+- Do not alter generated lockfile content unless dependency changes require it.
+- Use `rg` for code search.
+- Use `apply_patch` for manual file edits.
+- Do not push, deploy, merge, or sync unless explicitly instructed.
+
+## Quality Assurance
+
+Run the relevant checks before finishing code changes:
+
+```bash
+pnpm lint
+pnpm typecheck
+pnpm test
+pnpm build
+pnpm test:e2e
+```
+
+For small documentation-only changes, at minimum run:
+
+```bash
+pnpm lint
+pnpm typecheck
+pnpm test
+pnpm build
+```
+
+Use Playwright for browser verification when UI behavior, responsive layout, uploads, or editor interactions change. Verify both desktop and mobile viewports for frontend changes.
+
+## Commit Requirement
+
+If all required checks pass, the agent must create a Git commit before finishing the task.
+
+Rules:
+
+- Always commit successful code changes.
+- Use a clear, descriptive commit message.
+- Do not commit if tests or build fail.
+- Do not bypass failing checks.
+- Do not sync, push, deploy, or merge into the production branch unless explicitly instructed.
+- If checks fail, report the failure clearly and leave the changes uncommitted.
+
+## MCP Servers
+
+### Required MCP Connections
+
+- `coolify`: app hosting, deployments, deployment health, and infrastructure troubleshooting.
+- `playwright`: browser automation, end-to-end testing, screenshots, and mobile viewport verification.
+- `telegram_bot_mcp`: Telegram bot and Mini App integration tasks, including bot API checks and publishing workflows.
+- `nuxt_ui`: Nuxt UI component documentation and API verification.
+
+### Nuxt UI MCP
+
+Use whenever implementing or modifying Nuxt UI components.
+
+```text
+https://ui.nuxt.com/mcp
+```
+
+Always verify component APIs against current documentation.
+
+### Nuxt MCP
+
+Use when implementing framework-specific functionality or validating current Nuxt conventions.
+
+### Coolify MCP
+
+Use when:
+
+- Deploying changes.
+- Verifying deployments.
+- Troubleshooting infrastructure.
+- Checking production availability.
+
+Always verify deployment health after infrastructure changes.
