@@ -1,5 +1,7 @@
 import { readFile, stat } from 'node:fs/promises'
 import { basename, join } from 'node:path'
+import { createError, getRouterParam, setHeader } from 'h3'
+import { useRuntimeConfig } from '#imports'
 
 const mimeTypes: Record<string, string> = {
   gif: 'image/gif',
@@ -16,7 +18,7 @@ export default defineEventHandler(async (event) => {
   }
 
   const config = useRuntimeConfig(event)
-  const filePath = join(process.cwd(), config.uploadDir, name)
+  const filePath = join(process.cwd(), String(config.uploadDir), name)
 
   try {
     await stat(filePath)

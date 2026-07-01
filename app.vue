@@ -1,9 +1,16 @@
 <script setup lang="ts">
+import { computed, ref } from 'vue'
+
+type AuthSession = {
+  locked: boolean
+  authenticated: boolean
+}
+
 const password = ref('')
 const authError = ref('')
 const isUnlocking = ref(false)
 
-const { data: session, pending, refresh } = await useFetch('/api/auth/session')
+const { data: session, pending, refresh } = await useFetch<AuthSession>('/api/auth/session')
 
 const isUnlocked = computed(() => {
   return Boolean(session.value && (!session.value.locked || session.value.authenticated))

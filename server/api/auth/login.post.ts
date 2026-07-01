@@ -1,4 +1,5 @@
 import { createError, readBody } from 'h3'
+import { setPasswordSession, verifyPassword } from '../../utils/passwordLock'
 
 export default defineEventHandler(async (event) => {
   const body = await readBody<{ password?: unknown }>(event)

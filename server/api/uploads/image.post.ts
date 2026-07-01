@@ -1,6 +1,8 @@
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
+import { createError, getRequestURL, readMultipartFormData } from 'h3'
+import { useRuntimeConfig } from '#imports'
 import {
   buildPublicUploadUrl,
   extensionForMimeType,
@@ -26,13 +28,13 @@ export default defineEventHandler(async (event) => {
   }
 
   const config = useRuntimeConfig(event)
-  const uploadDir = join(process.cwd(), config.uploadDir)
+  const uploadDir = join(process.cwd(), String(config.uploadDir))
   await mkdir(uploadDir, { recursive: true })
 
   const extension = extensionForMimeType(mimeType)
   const fileName = `${randomUUID()}.${extension}`
   await writeFile(join(uploadDir, fileName), image.data)
 
-  const baseUrl = config.public.siteUrl || getRequestURL(event).origin
+  const baseUrl = String(config.public.siteUrl || getRequestURL(event).origin)
   return { url: buildPublicUploadUrl(baseUrl, fileName) }
 })

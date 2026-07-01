@@ -1,4 +1,5 @@
 import { createError, getRequestURL } from 'h3'
+import { hasValidPasswordSession, isPasswordLockEnabled } from '../utils/passwordLock'
 
 export default defineEventHandler((event) => {
   if (!isPasswordLockEnabled() || hasValidPasswordSession(event)) return

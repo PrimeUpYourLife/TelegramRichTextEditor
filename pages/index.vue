@@ -7,6 +7,7 @@ import Subscript from '@tiptap/extension-subscript'
 import Superscript from '@tiptap/extension-superscript'
 import TaskItem from '@tiptap/extension-task-item'
 import TaskList from '@tiptap/extension-task-list'
+import { useRuntimeConfig, useToast } from '#imports'
 import { prepareTelegramHtml } from '~/utils/telegramHtml'
 import { isPublicHttpsUrl } from '~/utils/uploads'
 
