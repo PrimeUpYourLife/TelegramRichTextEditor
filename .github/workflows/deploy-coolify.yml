@@ -82,6 +82,17 @@ jobs:
 
       - name: Trigger Coolify deployment
         run: |
-          curl --fail --show-error --request GET \
+          response_file="$(mktemp)"
+          http_status="$(curl --silent --show-error --location --request GET \
             --header "Authorization: Bearer ${{ secrets.COOLIFY_TOKEN }}" \
-            "${{ secrets.COOLIFY_WEBHOOK }}"
+            --output "$response_file" \
+            --write-out "%{http_code}" \
+            "${{ secrets.COOLIFY_WEBHOOK }}")"
+
+          if [ "$http_status" -lt 200 ] || [ "$http_status" -ge 300 ]; then
+            echo "Coolify deployment trigger failed with HTTP $http_status"
+            cat "$response_file"
+            exit 1
+          fi
+
+          cat "$response_file"
