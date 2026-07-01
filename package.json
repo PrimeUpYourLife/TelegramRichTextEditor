@@ -19,6 +19,7 @@
     "@tiptap/extension-details": "^3.27.1",
     "@tiptap/extension-file-handler": "^3.27.1",
     "@tiptap/extension-highlight": "^3.27.1",
+    "@tiptap/extension-paragraph": "^3.27.1",
     "@tiptap/extension-subscript": "^3.27.1",
     "@tiptap/extension-superscript": "^3.27.1",
     "@tiptap/extension-table": "^3.27.1",

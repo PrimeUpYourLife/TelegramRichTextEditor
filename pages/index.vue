@@ -4,6 +4,7 @@ import { computed, ref } from 'vue'
 import { Details, DetailsContent, DetailsSummary } from '@tiptap/extension-details'
 import FileHandler from '@tiptap/extension-file-handler'
 import Highlight from '@tiptap/extension-highlight'
+import Paragraph from '@tiptap/extension-paragraph'
 import Subscript from '@tiptap/extension-subscript'
 import Superscript from '@tiptap/extension-superscript'
 import { TableKit } from '@tiptap/extension-table'
@@ -33,6 +34,7 @@ type EditorCommandChain = {
   setImage: (attrs: { src: string }) => EditorCommandChain
   setLink: (attrs: { href: string }) => EditorCommandChain
   setMeta: (key: string, value: unknown) => EditorCommandChain
+  updateAttributes: (typeOrName: string, attributes: Record<string, unknown>) => EditorCommandChain
   unsetLink: () => EditorCommandChain
   toggleHighlight: () => EditorCommandChain
   toggleSubscript: () => EditorCommandChain
@@ -44,7 +46,7 @@ type EditorCommandChain = {
 interface LooseEditor {
   chain: () => EditorCommandChain
   getAttributes?: (name: string) => Record<string, unknown>
-  isActive?: (name: string) => boolean
+  isActive?: (name: string, attributes?: Record<string, unknown>) => boolean
   state?: {
     selection: {
       empty?: boolean
@@ -149,7 +151,22 @@ const uploadAndInsertImages = async (editor: LooseEditor, files: File[]) => {
   }
 }
 
+const TelegramParagraph = Paragraph.extend({
+  addAttributes() {
+    return {
+      telegramAuthor: {
+        default: null,
+        parseHTML: element => element.getAttribute('data-telegram-author'),
+        renderHTML: (attributes) => {
+          return attributes.telegramAuthor ? { 'data-telegram-author': 'true' } : {}
+        }
+      }
+    }
+  }
+})
+
 const editorExtensions = [
+  TelegramParagraph,
   Highlight.configure({ multicolor: false }),
   Subscript,
   Superscript,
@@ -236,6 +253,20 @@ const applySelectedLink = (editor: unknown) => {
 
 const removeSelectedLink = (editor: unknown) => {
   toLooseEditor(editor).chain().focus().extendMarkRange('link').unsetLink().run()
+}
+
+const isSelectionInBlockquote = (editor: unknown) => {
+  return Boolean(toLooseEditor(editor).isActive?.('blockquote'))
+}
+
+const isSelectionQuoteAuthor = (editor: unknown) => {
+  return toLooseEditor(editor).getAttributes?.('paragraph')?.telegramAuthor === 'true'
+}
+
+const markSelectionAsQuoteAuthor = (editor: unknown) => {
+  if (!isSelectionInBlockquote(editor)) return
+
+  toLooseEditor(editor).chain().focus().updateAttributes('paragraph', { telegramAuthor: 'true' }).run()
 }
 
 const insertCodeBlock = (editor: unknown) => {
@@ -347,6 +378,19 @@ const getBlockActionItems = (editor: unknown): DropdownMenuItem[][] => [[
   }
 ]]
 
+const getBlockquoteChildren = (editor: unknown): EditorToolbarItem[] | undefined => {
+  if (!isSelectionInBlockquote(editor)) return undefined
+
+  return [{
+    label: 'Author',
+    icon: 'i-lucide-signature',
+    active: isSelectionQuoteAuthor(editor),
+    onClick: () => {
+      markSelectionAsQuoteAuthor(editor)
+    }
+  }]
+}
+
 const getSelectionToolbarItems = (editor: unknown): EditorToolbarItem[][] => [[
   {
     label: 'Paragraph',
@@ -408,7 +452,8 @@ const getSelectionToolbarItems = (editor: unknown): EditorToolbarItem[][] => [[
       {
         label: 'Blockquote',
         icon: 'i-lucide-text-quote',
-        kind: 'blockquote'
+        kind: 'blockquote',
+        children: getBlockquoteChildren(editor)
       },
       {
         label: 'Code block',
@@ -764,6 +809,7 @@ const escapeAttribute = (value: string) => {
             v-model="content"
             content-type="html"
             placeholder="Write your Telegram post..."
+            :starter-kit="{ paragraph: false }"
             :extensions="editorExtensions"
             class="min-h-[560px] overflow-visible"
             :ui="{ base: 'min-h-[500px] px-4 py-5 sm:px-12', content: 'max-w-none' }"

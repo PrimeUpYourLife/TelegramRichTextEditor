@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { normalizeTaskLists, prepareTelegramHtml } from '../utils/telegramHtml'
+import { normalizeQuoteAuthors, normalizeTaskLists, prepareTelegramHtml } from '../utils/telegramHtml'
 
 describe('prepareTelegramHtml', () => {
   it('keeps requested Telegram inline and block tags', () => {
@@ -55,6 +55,16 @@ describe('prepareTelegramHtml', () => {
     const result = prepareTelegramHtml(input)
     expect(result.html).toContain('<li><input type="checkbox" checked />Checked checkbox</li>')
     expect(result.html).toContain('<li><input type="checkbox" />Unchecked checkbox</li>')
+  })
+
+  it('normalizes selected blockquote author rows to Telegram cite tags', () => {
+    const input = '<blockquote><p>Quote line</p><p data-telegram-author="true">Author Name</p></blockquote>'
+
+    expect(normalizeQuoteAuthors(input)).toContain('<cite>Author Name</cite>')
+
+    const result = prepareTelegramHtml(input)
+    expect(result.errors).toEqual([])
+    expect(result.html).toBe('<blockquote><p>Quote line</p><cite>Author Name</cite></blockquote>')
   })
 
   it('blocks non-public media urls before send', () => {
