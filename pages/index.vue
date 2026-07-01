@@ -33,6 +33,9 @@ type EditorCommandChain = {
   setImage: (attrs: { src: string }) => EditorCommandChain
   setLink: (attrs: { href: string }) => EditorCommandChain
   setMeta: (key: string, value: unknown) => EditorCommandChain
+  toggleHighlight: () => EditorCommandChain
+  toggleSubscript: () => EditorCommandChain
+  toggleSuperscript: () => EditorCommandChain
   toggleHeaderColumn: () => EditorCommandChain
   toggleHeaderRow: () => EditorCommandChain
 }
@@ -309,6 +312,146 @@ const getBlockActionItems = (editor: unknown): DropdownMenuItem[][] => [[
     icon: 'i-lucide-trash',
     color: 'error',
     onSelect: () => deleteSelectedBlock(editor)
+  }
+]]
+
+const getSelectionToolbarItems = (editor: unknown): EditorToolbarItem[][] => [[
+  {
+    label: 'Paragraph',
+    icon: 'i-lucide-type',
+    content: {
+      align: 'start',
+      sideOffset: 8
+    },
+    ui: {
+      content: 'w-56'
+    },
+    items: [[
+      {
+        label: 'Paragraph',
+        icon: 'i-lucide-type',
+        kind: 'paragraph'
+      },
+      {
+        label: 'Heading 1',
+        icon: 'i-lucide-heading-1',
+        kind: 'heading',
+        level: 1
+      },
+      {
+        label: 'Heading 2',
+        icon: 'i-lucide-heading-2',
+        kind: 'heading',
+        level: 2
+      },
+      {
+        label: 'Heading 3',
+        icon: 'i-lucide-heading-3',
+        kind: 'heading',
+        level: 3
+      },
+      {
+        label: 'Heading 4',
+        icon: 'i-lucide-heading-4',
+        kind: 'heading',
+        level: 4
+      }
+    ], [
+      {
+        label: 'Bullet list',
+        icon: 'i-lucide-list',
+        kind: 'bulletList'
+      },
+      {
+        label: 'Ordered list',
+        icon: 'i-lucide-list-ordered',
+        kind: 'orderedList'
+      },
+      {
+        label: 'Task list',
+        icon: 'i-lucide-list-checks',
+        kind: 'taskList'
+      }
+    ], [
+      {
+        label: 'Blockquote',
+        icon: 'i-lucide-text-quote',
+        kind: 'blockquote'
+      },
+      {
+        label: 'Code block',
+        icon: 'i-lucide-code-xml',
+        kind: 'codeBlock'
+      }
+    ]]
+  }
+], [
+  {
+    icon: 'i-lucide-bold',
+    tooltip: { text: 'Bold' },
+    kind: 'mark',
+    mark: 'bold'
+  },
+  {
+    icon: 'i-lucide-italic',
+    tooltip: { text: 'Italic' },
+    kind: 'mark',
+    mark: 'italic'
+  },
+  {
+    icon: 'i-lucide-underline',
+    tooltip: { text: 'Underline' },
+    kind: 'mark',
+    mark: 'underline'
+  },
+  {
+    icon: 'i-lucide-strikethrough',
+    tooltip: { text: 'Strikethrough' },
+    kind: 'mark',
+    mark: 'strike'
+  },
+  {
+    icon: 'i-lucide-highlighter',
+    tooltip: { text: 'Marked text' },
+    active: Boolean(toLooseEditor(editor).isActive?.('highlight')),
+    onClick: () => {
+      toLooseEditor(editor).chain().focus().toggleHighlight().run()
+    }
+  },
+  {
+    icon: 'i-lucide-subscript',
+    tooltip: { text: 'Subscript' },
+    active: Boolean(toLooseEditor(editor).isActive?.('subscript')),
+    onClick: () => {
+      toLooseEditor(editor).chain().focus().toggleSubscript().run()
+    }
+  },
+  {
+    icon: 'i-lucide-superscript',
+    tooltip: { text: 'Superscript' },
+    active: Boolean(toLooseEditor(editor).isActive?.('superscript')),
+    onClick: () => {
+      toLooseEditor(editor).chain().focus().toggleSuperscript().run()
+    }
+  },
+  {
+    icon: 'i-lucide-code',
+    tooltip: { text: 'Inline code' },
+    kind: 'mark',
+    mark: 'code'
+  }
+], [
+  {
+    icon: 'i-lucide-link',
+    tooltip: { text: 'Link' },
+    kind: 'link',
+    href: linkUrl.value
+  },
+  {
+    icon: 'i-lucide-image',
+    tooltip: { text: 'Insert image' },
+    kind: 'image',
+    src: imageUrl.value
   }
 ]]
 
@@ -621,8 +764,10 @@ const escapeAttribute = (value: string) => {
 
             <UEditorToolbar
               :editor="editor"
+              :items="getSelectionToolbarItems(editor)"
               layout="bubble"
               :should-show="shouldShowTextToolbar"
+              :ui="{ base: 'max-w-[calc(100vw-2rem)] flex-wrap' }"
             />
 
             <UEditorToolbar
