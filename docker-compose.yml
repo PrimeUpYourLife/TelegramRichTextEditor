@@ -1,9 +1,6 @@
 services:
   app:
-    build:
-      context: .
-      dockerfile: Dockerfile
-    image: telegram-rich-text-editor:latest
+    image: ${APP_IMAGE:-ghcr.io/primeupyourlife/telegramrichtexteditor:latest}
     restart: unless-stopped
     ports:
       - "${APP_PORT:-3000}:3000"
