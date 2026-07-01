@@ -144,6 +144,12 @@ const publicSiteConfigured = computed(() => {
 })
 
 const telegramHtml = computed(() => prepareTelegramHtml(content.value, true))
+const sourceHtml = computed({
+  get: () => telegramHtml.value.html,
+  set: (value: string) => {
+    content.value = value
+  }
+})
 const canSend = computed(() => {
   return Boolean(botToken.value && chatId.value && telegramHtml.value.html && telegramHtml.value.errors.length === 0 && !isSending.value)
 })
@@ -1156,7 +1162,7 @@ const escapeAttribute = (value: string) => {
           <div v-if="activePanel === 'preview'" class="telegram-preview max-h-[720px] overflow-auto p-4" v-html="telegramHtml.html" />
           <div v-else class="p-3">
             <textarea
-              v-model="content"
+              v-model="sourceHtml"
               data-testid="source-html"
               rows="22"
               class="w-full resize-y rounded-md bg-default px-3 py-2 font-mono text-sm text-default ring ring-inset ring-accented outline-primary/25 transition-colors focus-visible:outline-3 focus-visible:ring-primary"
