@@ -136,7 +136,7 @@ const selectionContextVersion = ref(0)
 const content = ref(`<h1>Telegram Rich Text Draft</h1>
 <p>Write a post with <strong>bold text</strong>, <em>italic text</em>, <u>underlined text</u>, <s>strikethrough text</s>, <mark>marked text</mark>, <sub>subscript text</sub>, and <sup>superscript text</sup>.</p>
 <p>Add an <a href="https://t.me/">inline URL</a> or inline <code>fixed-width code</code>.</p>
-<blockquote>Block quotation started<br>Block quotation continued<cite>The Author</cite></blockquote>`)
+<blockquote><p>Block quotation started<br>Block quotation continued</p><p data-telegram-author="true">The author</p></blockquote>`)
 
 const publicSiteConfigured = computed(() => {
   const siteUrl = String(config.public.siteUrl || '')
