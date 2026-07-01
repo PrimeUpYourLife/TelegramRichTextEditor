@@ -4,6 +4,7 @@ export default defineNuxtConfig({
   css: ['~/assets/css/main.css'],
   devtools: { enabled: true },
   runtimeConfig: {
+    appPassword: process.env.NUXT_APP_PASSWORD || '',
     uploadDir: process.env.NUXT_UPLOAD_DIR || '.data/uploads',
     public: {
       siteUrl: process.env.NUXT_PUBLIC_SITE_URL || ''
