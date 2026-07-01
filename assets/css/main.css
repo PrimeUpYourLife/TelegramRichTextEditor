@@ -1,0 +1,70 @@
+@import "tailwindcss";
+@import "@nuxt/ui";
+
+html {
+  background: var(--ui-bg);
+}
+
+.telegram-preview :where(h1, h2, h3, h4, h5, h6) {
+  font-weight: 650;
+  line-height: 1.2;
+  margin-block: 0.75rem 0.35rem;
+}
+
+.telegram-preview h1 { font-size: 1.875rem; }
+.telegram-preview h2 { font-size: 1.5rem; }
+.telegram-preview h3 { font-size: 1.25rem; }
+.telegram-preview h4,
+.telegram-preview h5,
+.telegram-preview h6 { font-size: 1.05rem; }
+
+.telegram-preview :where(p, ul, ol, blockquote, pre, table, details) {
+  margin-block: 0.75rem;
+}
+
+.telegram-preview :where(ul, ol) {
+  padding-inline-start: 1.4rem;
+}
+
+.telegram-preview blockquote {
+  border-inline-start: 3px solid var(--ui-border-accented);
+  color: var(--ui-text-muted);
+  padding-inline-start: 0.9rem;
+}
+
+.telegram-preview code {
+  background: var(--ui-bg-elevated);
+  border-radius: 4px;
+  font-size: 0.9em;
+  padding: 0.12rem 0.28rem;
+}
+
+.telegram-preview pre {
+  background: var(--ui-bg-elevated);
+  border: 1px solid var(--ui-border-muted);
+  border-radius: 8px;
+  overflow: auto;
+  padding: 1rem;
+}
+
+.telegram-preview pre code {
+  background: transparent;
+  padding: 0;
+}
+
+.telegram-preview table {
+  border-collapse: collapse;
+  width: 100%;
+}
+
+.telegram-preview :where(td, th) {
+  border: 1px solid var(--ui-border-muted);
+  padding: 0.5rem 0.65rem;
+  text-align: start;
+}
+
+.telegram-preview img {
+  border-radius: 8px;
+  display: block;
+  max-width: 100%;
+}

@@ -1,0 +1,64 @@
+import { describe, expect, it } from 'vitest'
+import { normalizeTaskLists, prepareTelegramHtml } from '../utils/telegramHtml'
+
+describe('prepareTelegramHtml', () => {
+  it('keeps requested Telegram inline and block tags', () => {
+    const input = `
+      <b>bold</b><i>italic</i><ins>underlined</ins><del>strike</del>
+      <code>inline</code><mark>marked</mark><sub>sub</sub><sup>sup</sup>
+      <a href="https://t.me/">inline URL</a>
+      <h1>Heading 1</h1><h6>Heading 6</h6><p>Paragraph text</p>
+      <pre><code class="language-python">print('ok')</code></pre><hr/>
+      <ul><li>unordered list item</li></ul>
+      <ol start="3" type="a" reversed><li>ordered list item</li></ol>
+      <blockquote>Quote<br>More<cite>The Author</cite></blockquote>
+      <img src="https://telegram.org/example/photo.jpg"/>
+      <details><summary>Title</summary>Content</details>
+    `
+
+    const result = prepareTelegramHtml(input)
+
+    expect(result.errors).toEqual([])
+    expect(result.html).toContain('<strong>bold</strong>')
+    expect(result.html).toContain('<em>italic</em>')
+    expect(result.html).toContain('<u>underlined</u>')
+    expect(result.html).toContain('<s>strike</s>')
+    expect(result.html).toContain('<code class="language-python">')
+    expect(result.html).toContain('<ol start="3" type="a" reversed>')
+    expect(result.html).toContain('<cite>The Author</cite>')
+    expect(result.html).toContain('<img src="https://telegram.org/example/photo.jpg" />')
+    expect(result.html).toContain('<details><summary>Title</summary>Content</details>')
+  })
+
+  it('keeps complex table attributes supported by Telegram rich HTML', () => {
+    const input = `<table bordered striped><caption>Table caption</caption>
+      <tr><td colspan="2" rowspan="2" align="left">Value</td><td align="center">Value2</td><td align="right">Value3</td></tr>
+      <tr><td valign="top">Value4</td><td valign="middle">Value5</td><td valign="bottom">Value6</td></tr>
+      <tr><td>Value7</td></tr></table>`
+
+    const result = prepareTelegramHtml(input)
+
+    expect(result.errors).toEqual([])
+    expect(result.html).toContain('<table bordered striped>')
+    expect(result.html).toContain('<caption>Table caption</caption>')
+    expect(result.html).toContain('colspan="2"')
+    expect(result.html).toContain('rowspan="2"')
+    expect(result.html).toContain('align="center"')
+    expect(result.html).toContain('valign="bottom"')
+  })
+
+  it('normalizes Tiptap task lists to Telegram checkbox HTML', () => {
+    const input = `<ul data-type="taskList"><li data-type="taskItem" data-checked="true"><label><input type="checkbox" checked="checked"><span></span></label><div><p>Checked checkbox</p></div></li><li data-type="taskItem" data-checked="false"><label><input type="checkbox"><span></span></label><div><p>Unchecked checkbox</p></div></li></ul>`
+
+    expect(normalizeTaskLists(input)).toContain('<input type="checkbox" checked>Checked checkbox')
+
+    const result = prepareTelegramHtml(input)
+    expect(result.html).toContain('<li><input type="checkbox" checked />Checked checkbox</li>')
+    expect(result.html).toContain('<li><input type="checkbox" />Unchecked checkbox</li>')
+  })
+
+  it('blocks non-public media urls before send', () => {
+    expect(prepareTelegramHtml('<img src="data:image/png;base64,abc">').errors[0]).toContain('HTTP or HTTPS')
+    expect(prepareTelegramHtml('<img src="http://localhost:3000/uploads/a.png">').errors[0]).toContain('localhost')
+  })
+})

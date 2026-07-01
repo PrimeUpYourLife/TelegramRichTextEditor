@@ -1,0 +1,227 @@
+import sanitizeHtml from 'sanitize-html'
+import { parse } from 'node-html-parser'
+
+export interface TelegramHtmlResult {
+  html: string
+  warnings: string[]
+  errors: string[]
+}
+
+const supportedTags = [
+  'a',
+  'b',
+  'strong',
+  'i',
+  'em',
+  'u',
+  'ins',
+  's',
+  'strike',
+  'del',
+  'code',
+  'mark',
+  'sub',
+  'sup',
+  'tg-spoiler',
+  'tg-reference',
+  'tg-emoji',
+  'tg-time',
+  'tg-math',
+  'tg-math-block',
+  'h1',
+  'h2',
+  'h3',
+  'h4',
+  'h5',
+  'h6',
+  'p',
+  'br',
+  'pre',
+  'footer',
+  'hr',
+  'ul',
+  'ol',
+  'li',
+  'input',
+  'blockquote',
+  'cite',
+  'aside',
+  'img',
+  'video',
+  'audio',
+  'figure',
+  'figcaption',
+  'tg-map',
+  'tg-collage',
+  'tg-slideshow',
+  'table',
+  'caption',
+  'tr',
+  'th',
+  'td',
+  'details',
+  'summary'
+]
+
+const transformTags: sanitizeHtml.IOptions['transformTags'] = {
+  b: 'strong',
+  i: 'em',
+  ins: 'u',
+  strike: 's',
+  del: 's'
+}
+
+const allowedAttributes: sanitizeHtml.IOptions['allowedAttributes'] = {
+  a: ['href', 'name'],
+  code: ['class'],
+  'tg-reference': ['name'],
+  'tg-emoji': ['emoji-id'],
+  'tg-time': ['unix', 'format'],
+  ol: ['start', 'type', 'reversed'],
+  li: ['value', 'type'],
+  input: ['type', 'checked'],
+  img: ['src', 'alt', 'tg-spoiler'],
+  video: ['src', 'tg-spoiler'],
+  audio: ['src'],
+  'tg-map': ['lat', 'long', 'zoom', 'width', 'height'],
+  table: ['bordered', 'striped'],
+  td: ['colspan', 'rowspan', 'align', 'valign'],
+  th: ['colspan', 'rowspan', 'align', 'valign'],
+  details: ['open']
+}
+
+export function prepareTelegramHtml(input: string, publicMediaRequired = true): TelegramHtmlResult {
+  const warnings: string[] = []
+  const errors: string[] = []
+  const normalized = normalizeTaskLists(input)
+
+  const html = sanitizeHtml(normalized, {
+    allowedTags: supportedTags,
+    allowedAttributes,
+    allowedSchemes: ['http', 'https', 'mailto', 'tel', 'tg'],
+    allowedSchemesAppliedToAttributes: ['href', 'src'],
+    allowProtocolRelative: false,
+    allowedClasses: {
+      code: [/^language-[\w-]+$/]
+    },
+    transformTags,
+    nonBooleanAttributes: [
+      'href',
+      'src',
+      'alt',
+      'name',
+      'class',
+      'start',
+      'type',
+      'value',
+      'colspan',
+      'rowspan',
+      'align',
+      'valign',
+      'lat',
+      'long',
+      'zoom',
+      'width',
+      'height',
+      'format',
+      'unix',
+      'emoji-id'
+    ]
+  }).trim()
+
+  if (!html) {
+    errors.push('The rich message is empty after Telegram HTML cleanup.')
+  }
+
+  if (html.length > 32768) {
+    errors.push('Telegram rich messages can contain at most 32768 UTF-8 characters.')
+  }
+
+  for (const issue of findMediaUrlIssues(input, publicMediaRequired)) {
+    errors.push(issue)
+  }
+
+  const blockCount = countRichBlocks(html)
+  if (blockCount > 500) {
+    errors.push('Telegram rich messages can contain at most 500 blocks.')
+  } else if (blockCount > 450) {
+    warnings.push('This message is close to Telegram\'s 500-block rich message limit.')
+  }
+
+  if (html !== normalized.trim()) {
+    warnings.push('Unsupported attributes or tags were removed for Telegram compatibility.')
+  }
+
+  return { html, warnings: [...new Set(warnings)], errors: [...new Set(errors)] }
+}
+
+export function normalizeTaskLists(input: string) {
+  const root = parse(input, {
+    blockTextElements: {
+      script: false,
+      noscript: false,
+      style: false,
+      pre: true
+    }
+  })
+
+  for (const list of root.querySelectorAll('ul[data-type="taskList"]')) {
+    list.removeAttribute('data-type')
+
+    for (const item of list.querySelectorAll('li[data-type="taskItem"]')) {
+      const checked = item.getAttribute('data-checked') === 'true' || item.querySelector('input[checked]') !== null
+      const contentSource = item.querySelector('div') || item
+      const content = unwrapSingleParagraph(contentSource.innerHTML)
+
+      item.removeAttribute('data-type')
+      item.removeAttribute('data-checked')
+      item.set_content(`<input type="checkbox"${checked ? ' checked' : ''}>${content}`)
+    }
+  }
+
+  return root.toString()
+}
+
+export function countRichBlocks(html: string) {
+  const matches = html.match(/<(h[1-6]|p|pre|footer|hr|ul|ol|li|blockquote|aside|img|video|audio|figure|tg-map|tg-collage|tg-slideshow|table|tr|details)\b/gi)
+  return matches?.length || 0
+}
+
+function unwrapSingleParagraph(value: string) {
+  return value.trim().replace(/^<p>([\s\S]*)<\/p>$/i, '$1')
+}
+
+function findMediaUrlIssues(html: string, publicMediaRequired: boolean) {
+  const issues: string[] = []
+  const mediaSrcPattern = /<(img|video|audio)\b[^>]*\bsrc=(["'])(.*?)\2/gi
+  let match: RegExpExecArray | null
+
+  while ((match = mediaSrcPattern.exec(html)) !== null) {
+    const src = match[3] || ''
+
+    if (/^(data|blob|file):/i.test(src)) {
+      issues.push('Media blocks must use HTTP or HTTPS URLs before they can be sent to Telegram.')
+      continue
+    }
+
+    if (!/^https?:\/\//i.test(src) && !/^tg:\/\//i.test(src)) {
+      issues.push('Media blocks must use absolute HTTP or HTTPS URLs before they can be sent to Telegram.')
+      continue
+    }
+
+    if (publicMediaRequired && /^https?:\/\//i.test(src) && isLocalMediaUrl(src)) {
+      issues.push('Media URLs that point to localhost cannot be sent to Telegram; configure NUXT_PUBLIC_SITE_URL with a public HTTPS URL.')
+    }
+  }
+
+  return issues
+}
+
+function isLocalMediaUrl(value: string) {
+  try {
+    const url = new URL(value)
+    return url.protocol !== 'https:' || ['localhost', '127.0.0.1', '0.0.0.0'].includes(url.hostname)
+  } catch {
+    return true
+  }
+}
