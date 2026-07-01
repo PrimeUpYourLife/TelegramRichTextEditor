@@ -1,0 +1,11 @@
+.data
+.git
+.github
+.nuxt
+.output
+coverage
+node_modules
+test-results
+playwright-report
+Dockerfile
+*.log
