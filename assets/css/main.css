@@ -68,3 +68,47 @@ html {
   display: block;
   max-width: 100%;
 }
+
+.ProseMirror table {
+  border-collapse: collapse;
+  margin-block: 0.75rem;
+  table-layout: fixed;
+  width: 100%;
+}
+
+.ProseMirror :where(td, th) {
+  border: 1px solid var(--ui-border);
+  min-width: 4rem;
+  padding: 0.5rem 0.65rem;
+  position: relative;
+  vertical-align: top;
+}
+
+.ProseMirror th {
+  background: var(--ui-bg-elevated);
+  font-weight: 650;
+}
+
+.ProseMirror .selectedCell::after {
+  background: var(--ui-primary);
+  content: "";
+  inset: 0;
+  opacity: 0.16;
+  pointer-events: none;
+  position: absolute;
+  z-index: 1;
+}
+
+.ProseMirror .column-resize-handle {
+  background: var(--ui-primary);
+  bottom: -1px;
+  pointer-events: none;
+  position: absolute;
+  right: -2px;
+  top: 0;
+  width: 3px;
+}
+
+.ProseMirror.resize-cursor {
+  cursor: col-resize;
+}

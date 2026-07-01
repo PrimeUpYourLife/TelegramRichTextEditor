@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import type { DropdownMenuItem } from '@nuxt/ui'
+import type { DropdownMenuItem, EditorToolbarItem } from '@nuxt/ui'
 import { computed, ref } from 'vue'
 import { Details, DetailsContent, DetailsSummary } from '@tiptap/extension-details'
 import FileHandler from '@tiptap/extension-file-handler'
 import Highlight from '@tiptap/extension-highlight'
 import Subscript from '@tiptap/extension-subscript'
 import Superscript from '@tiptap/extension-superscript'
+import { TableKit } from '@tiptap/extension-table'
 import TaskItem from '@tiptap/extension-task-item'
 import TaskList from '@tiptap/extension-task-list'
 import { useRuntimeConfig } from '#imports'
@@ -14,22 +15,38 @@ import { useAppToast } from '~/utils/toast'
 import { isPublicHttpsUrl } from '~/utils/uploads'
 
 type EditorCommandChain = {
+  addColumnAfter: () => EditorCommandChain
+  addColumnBefore: () => EditorCommandChain
+  addRowAfter: () => EditorCommandChain
+  addRowBefore: () => EditorCommandChain
   deleteRange: (range: { from: number, to: number }) => EditorCommandChain
+  deleteColumn: () => EditorCommandChain
+  deleteRow: () => EditorCommandChain
+  deleteTable: () => EditorCommandChain
   extendMarkRange: (mark: string) => EditorCommandChain
   focus: () => EditorCommandChain
   insertContent: (content: unknown) => EditorCommandChain
   insertContentAt: (pos: number, content: unknown) => EditorCommandChain
+  insertTable: (options: { rows: number, cols: number, withHeaderRow?: boolean }) => EditorCommandChain
   run: () => boolean
+  setCellAttribute: (name: string, value: unknown) => EditorCommandChain
   setImage: (attrs: { src: string }) => EditorCommandChain
   setLink: (attrs: { href: string }) => EditorCommandChain
   setMeta: (key: string, value: unknown) => EditorCommandChain
+  toggleHeaderColumn: () => EditorCommandChain
+  toggleHeaderRow: () => EditorCommandChain
 }
 
 interface LooseEditor {
   chain: () => EditorCommandChain
+  isActive?: (name: string) => boolean
   state?: {
+    selection: {
+      empty?: boolean
+      from: number
+    }
     doc: {
-      nodeAt: (pos: number) => { nodeSize: number, textContent: string } | null
+      nodeAt: (pos: number) => { attrs?: Record<string, unknown>, nodeSize: number, textContent: string, type?: { name?: string } } | null
     }
   }
 }
@@ -39,6 +56,12 @@ const toLooseEditor = (editor: unknown) => editor as LooseEditor
 type EditorNodeChange = {
   node: { type?: string } | null
   pos: number
+}
+
+type ToolbarShouldShowArgs = {
+  editor: unknown
+  view: { hasFocus: () => boolean }
+  state: { selection: { empty?: boolean } }
 }
 
 const config = useRuntimeConfig()
@@ -62,10 +85,6 @@ const explicitListValue = ref(7)
 const explicitListType = ref('i')
 const detailsSummary = ref('Title')
 const detailsContent = ref('Content')
-const tableBordered = ref(true)
-const tableStriped = ref(true)
-const tableCaption = ref('Table caption')
-const tableAlign = ref<'left' | 'center' | 'right'>('left')
 const activePanel = ref<'preview' | 'source'>('preview')
 const selectedEditorNode = ref<EditorNodeChange | null>(null)
 const activeEditor = ref<unknown>(null)
@@ -126,6 +145,11 @@ const editorExtensions = [
   Highlight.configure({ multicolor: false }),
   Subscript,
   Superscript,
+  TableKit.configure({
+    table: {
+      resizable: true
+    }
+  }),
   TaskList,
   TaskItem.configure({ nested: true }),
   Details.configure({ persist: true }),
@@ -200,12 +224,7 @@ const insertDetails = (editor: unknown) => {
 }
 
 const insertTable = (editor: unknown) => {
-  const attributes = `${tableBordered.value ? ' bordered' : ''}${tableStriped.value ? ' striped' : ''}`
-  const caption = tableCaption.value ? `<caption>${escapeHtml(tableCaption.value)}</caption>` : ''
-  insertHtmlAfterBlock(
-    editor,
-    `<table${attributes}>${caption}<tr><th>Header 1</th><th>Header 2</th></tr><tr><td align="${tableAlign.value}">Value 1</td><td align="right">Value 2</td></tr></table>`
-  )
+  toLooseEditor(editor).chain().focus().insertTable({ rows: 3, cols: 2, withHeaderRow: true }).run()
 }
 
 const onEditorNodeChange = (event: EditorNodeChange) => {
@@ -293,13 +312,164 @@ const getBlockActionItems = (editor: unknown): DropdownMenuItem[][] => [[
   }
 ]]
 
-const addTableRow = () => {
-  content.value = content.value.replace(/<\/table>(?![\s\S]*<\/table>)/i, '<tr><td>Value</td><td>Value</td></tr></table>')
+const getImageNodeRange = (editor: unknown) => {
+  const looseEditor = toLooseEditor(editor)
+  const pos = looseEditor.state?.selection.from
+  if (pos === undefined) return null
+
+  const node = looseEditor.state?.doc.nodeAt(pos)
+  if (node?.type?.name !== 'image') return null
+
+  return {
+    node,
+    from: pos,
+    to: pos + node.nodeSize
+  }
 }
 
-const addTableColumn = () => {
-  content.value = content.value.replaceAll(/<\/tr>/gi, '<td>Value</td></tr>')
+const replaceSelectedImage = (editor: unknown) => {
+  const range = getImageNodeRange(editor)
+  const chain = toLooseEditor(editor).chain().focus()
+
+  if (!range) {
+    chain.setImage({ src: imageUrl.value }).run()
+    return
+  }
+
+  chain.deleteRange({ from: range.from, to: range.to }).setImage({ src: imageUrl.value }).run()
 }
+
+const deleteSelectedImage = (editor: unknown) => {
+  const range = getImageNodeRange(editor)
+  if (!range) return
+
+  toLooseEditor(editor).chain().focus().deleteRange({ from: range.from, to: range.to }).run()
+}
+
+const shouldShowTextToolbar = ({ editor, view, state }: ToolbarShouldShowArgs) => {
+  const looseEditor = toLooseEditor(editor)
+  return view.hasFocus() && !state.selection.empty && !looseEditor.isActive?.('image') && !looseEditor.isActive?.('table')
+}
+
+const shouldShowImageToolbar = ({ editor, view }: ToolbarShouldShowArgs) => {
+  return view.hasFocus() && Boolean(toLooseEditor(editor).isActive?.('image'))
+}
+
+const shouldShowTableToolbar = ({ editor, view }: ToolbarShouldShowArgs) => {
+  return view.hasFocus() && Boolean(toLooseEditor(editor).isActive?.('table'))
+}
+
+const getImageToolbarItems = (editor: unknown): EditorToolbarItem[][] => [[
+  {
+    icon: 'i-lucide-download',
+    tooltip: { text: 'Open image' },
+    to: String(getImageNodeRange(editor)?.node.attrs?.src || ''),
+    target: '_blank'
+  },
+  {
+    icon: 'i-lucide-refresh-cw',
+    tooltip: { text: 'Replace image' },
+    onClick: () => replaceSelectedImage(editor)
+  }
+], [
+  {
+    icon: 'i-lucide-trash',
+    tooltip: { text: 'Delete image' },
+    color: 'error',
+    onClick: () => deleteSelectedImage(editor)
+  }
+]]
+
+const getTableToolbarItems = (editor: unknown): EditorToolbarItem[][] => [[
+  {
+    icon: 'i-lucide-between-vertical-start',
+    tooltip: { text: 'Add row above' },
+    onClick: () => {
+      toLooseEditor(editor).chain().focus().addRowBefore().run()
+    }
+  },
+  {
+    icon: 'i-lucide-between-vertical-end',
+    tooltip: { text: 'Add row below' },
+    onClick: () => {
+      toLooseEditor(editor).chain().focus().addRowAfter().run()
+    }
+  },
+  {
+    icon: 'i-lucide-between-horizontal-start',
+    tooltip: { text: 'Add column before' },
+    onClick: () => {
+      toLooseEditor(editor).chain().focus().addColumnBefore().run()
+    }
+  },
+  {
+    icon: 'i-lucide-between-horizontal-end',
+    tooltip: { text: 'Add column after' },
+    onClick: () => {
+      toLooseEditor(editor).chain().focus().addColumnAfter().run()
+    }
+  }
+], [
+  {
+    icon: 'i-lucide-align-left',
+    tooltip: { text: 'Align cell left' },
+    onClick: () => {
+      toLooseEditor(editor).chain().focus().setCellAttribute('align', 'left').run()
+    }
+  },
+  {
+    icon: 'i-lucide-align-center',
+    tooltip: { text: 'Align cell center' },
+    onClick: () => {
+      toLooseEditor(editor).chain().focus().setCellAttribute('align', 'center').run()
+    }
+  },
+  {
+    icon: 'i-lucide-align-right',
+    tooltip: { text: 'Align cell right' },
+    onClick: () => {
+      toLooseEditor(editor).chain().focus().setCellAttribute('align', 'right').run()
+    }
+  }
+], [
+  {
+    icon: 'i-lucide-heading-1',
+    tooltip: { text: 'Toggle header row' },
+    onClick: () => {
+      toLooseEditor(editor).chain().focus().toggleHeaderRow().run()
+    }
+  },
+  {
+    icon: 'i-lucide-columns-3',
+    tooltip: { text: 'Toggle header column' },
+    onClick: () => {
+      toLooseEditor(editor).chain().focus().toggleHeaderColumn().run()
+    }
+  }
+], [
+  {
+    icon: 'i-lucide-rows-3',
+    tooltip: { text: 'Delete row' },
+    onClick: () => {
+      toLooseEditor(editor).chain().focus().deleteRow().run()
+    }
+  },
+  {
+    icon: 'i-lucide-columns-2',
+    tooltip: { text: 'Delete column' },
+    onClick: () => {
+      toLooseEditor(editor).chain().focus().deleteColumn().run()
+    }
+  },
+  {
+    icon: 'i-lucide-trash',
+    tooltip: { text: 'Delete table' },
+    color: 'error',
+    onClick: () => {
+      toLooseEditor(editor).chain().focus().deleteTable().run()
+    }
+  }
+]]
 
 const sendMessage = async () => {
   const result = telegramHtml.value
@@ -452,6 +622,21 @@ const escapeAttribute = (value: string) => {
             <UEditorToolbar
               :editor="editor"
               layout="bubble"
+              :should-show="shouldShowTextToolbar"
+            />
+
+            <UEditorToolbar
+              :editor="editor"
+              :items="getImageToolbarItems(editor)"
+              layout="bubble"
+              :should-show="shouldShowImageToolbar"
+            />
+
+            <UEditorToolbar
+              :editor="editor"
+              :items="getTableToolbarItems(editor)"
+              layout="bubble"
+              :should-show="shouldShowTableToolbar"
             />
 
             <UEditorDragHandle
@@ -589,20 +774,9 @@ const escapeAttribute = (value: string) => {
               <UFormField label="Explicit type">
                 <UInput v-model="explicitListType" size="sm" />
               </UFormField>
-              <UFormField label="Cell align">
-                <USelect
-                  v-model="tableAlign"
-                  size="sm"
-                  :items="['left', 'center', 'right']"
-                />
-              </UFormField>
             </div>
 
-            <div class="flex flex-wrap gap-3">
-              <UCheckbox v-model="orderedReversed" label="Reversed list" />
-              <UCheckbox v-model="tableBordered" label="Bordered table" />
-              <UCheckbox v-model="tableStriped" label="Striped table" />
-            </div>
+            <UCheckbox v-model="orderedReversed" label="Reversed list" />
 
             <UFormField label="Details summary">
               <UInput v-model="detailsSummary" size="sm" />
@@ -610,18 +784,6 @@ const escapeAttribute = (value: string) => {
             <UFormField label="Details content">
               <UInput v-model="detailsContent" size="sm" />
             </UFormField>
-            <UFormField label="Table caption">
-              <UInput v-model="tableCaption" size="sm" />
-            </UFormField>
-
-            <div class="flex gap-2">
-              <UButton size="sm" icon="i-lucide-rows-3" variant="ghost" :disabled="!content.includes('</table>')" @click="addTableRow">
-                Row
-              </UButton>
-              <UButton size="sm" icon="i-lucide-columns-3" variant="ghost" :disabled="!content.includes('</tr>')" @click="addTableColumn">
-                Column
-              </UButton>
-            </div>
           </div>
         </div>
 

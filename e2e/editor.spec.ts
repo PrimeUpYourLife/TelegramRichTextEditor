@@ -14,11 +14,13 @@ test('editor can prepare a Telegram rich message', async ({ page }) => {
 
   await page.locator('.ProseMirror h1').hover()
   await page.getByTestId('block-add-button').click()
-  await page.getByRole('menuitem', { name: 'Checklist' }).click()
+  await page.getByRole('menuitem', { name: 'Table' }).click()
+
+  await expect(page.locator('.ProseMirror table')).toBeVisible()
 
   await page.getByTestId('source-tab').click()
   await expect(page.getByTestId('source-html')).toBeVisible()
-  await expect(page.getByTestId('source-html')).toHaveValue(/Checked checkbox/)
+  await expect(page.getByTestId('source-html')).toHaveValue(/<table/)
   await page.getByTestId('source-html').fill('<h1>Post</h1><p>Hello <strong>Telegram</strong></p>')
   await page.getByTestId('preview-tab').click()
 
