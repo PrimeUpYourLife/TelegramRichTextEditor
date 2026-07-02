@@ -15,7 +15,7 @@
     "typecheck": "nuxt typecheck"
   },
   "dependencies": {
-    "@iconify-json/lucide": "^1.2.81",
+    "@iconify-json/lucide": "^1.2.115",
     "@nuxt/ui": "^4.9.0",
     "@tiptap/core": "^3.27.1",
     "@tiptap/extension-details": "^3.27.1",
@@ -28,17 +28,17 @@
     "@tiptap/extension-task-item": "^3.27.1",
     "@tiptap/extension-task-list": "^3.27.1",
     "@tiptap/pm": "^3.27.1",
-    "node-html-parser": "^7.0.1",
+    "node-html-parser": "^8.0.4",
     "nuxt": "^4.4.8",
-    "sanitize-html": "^2.17.0",
-    "tailwindcss": "^4.1.11"
+    "sanitize-html": "^2.17.5",
+    "tailwindcss": "^4.3.2"
   },
   "devDependencies": {
     "@nuxt/eslint": "^1.9.0",
     "@nuxt/test-utils": "^4.0.3",
     "@playwright/test": "^1.61.1",
-    "@types/node": "^24.0.10",
-    "@types/sanitize-html": "^2.16.0",
+    "@types/node": "^26.1.0",
+    "@types/sanitize-html": "^2.16.1",
     "eslint": "^10.6.0",
     "typescript": "^6.0.3",
     "vitest": "^4.1.9",
