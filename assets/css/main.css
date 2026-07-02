@@ -92,7 +92,7 @@ html {
   margin-block: 0.85rem;
 }
 
-.telegram-preview img {
+.telegram-preview :where(img, video) {
   border-radius: 8px;
   display: block;
   max-width: 100%;
@@ -113,7 +113,7 @@ html {
   margin-block-start: 0.18rem;
 }
 
-.telegram-preview img[tg-spoiler] {
+.telegram-preview :where(img, video)[tg-spoiler] {
   filter: blur(12px);
 }
 
@@ -250,7 +250,7 @@ html {
   transition: box-shadow 160ms ease;
 }
 
-.ProseMirror .telegram-image-media img {
+.ProseMirror .telegram-image-media :where(img, video) {
   display: block;
   max-height: 34rem;
   max-width: 100%;
@@ -260,7 +260,7 @@ html {
   width: 100%;
 }
 
-.ProseMirror .telegram-image-node.has-spoiler .telegram-image-media img {
+.ProseMirror .telegram-image-node.has-spoiler .telegram-image-media :where(img, video) {
   filter: blur(12px);
 }
 

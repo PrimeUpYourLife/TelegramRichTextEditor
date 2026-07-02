@@ -111,6 +111,35 @@ test('image block opens an upload target from the add menu', async ({ page }) =>
   await expect(page.getByTestId('source-html')).toHaveValue(/<figure><img src="https:\/\/example\.com\/uploads\/editor-image\.png" tg-spoiler ?\/?><figcaption>Photo caption<cite>Photo credit<\/cite><\/figcaption><\/figure>/)
 })
 
+test('gif uploads are inserted as Telegram video animations', async ({ page }) => {
+  await page.route('**/api/uploads/image', async (route) => {
+    await route.fulfill({
+      contentType: 'application/json',
+      body: JSON.stringify({ url: 'https://example.com/uploads/animation.gif' })
+    })
+  })
+
+  await page.goto('/', { waitUntil: 'networkidle' })
+
+  await page.locator('.ProseMirror h1').hover()
+  await page.getByTestId('block-add-button').click()
+  await page.getByRole('menuitem', { name: 'Image' }).click()
+
+  const fileChooserPromise = page.waitForEvent('filechooser')
+  await page.locator('.ProseMirror .image-upload-block').click()
+  const fileChooser = await fileChooserPromise
+  await fileChooser.setFiles({
+    name: 'animation.gif',
+    mimeType: 'image/gif',
+    buffer: Buffer.from('fake gif')
+  })
+
+  await expect(page.locator('.ProseMirror figure.telegram-image-node video[src="https://example.com/uploads/animation.gif"]')).toBeVisible()
+
+  await page.getByTestId('source-tab').click()
+  await expect(page.getByTestId('source-html')).toHaveValue(/<video src="https:\/\/example\.com\/uploads\/animation\.gif"><\/video>/)
+})
+
 test('details body can contain and highlight rich blocks', async ({ page }) => {
   await page.goto('/', { waitUntil: 'networkidle' })
 

@@ -69,7 +69,7 @@ type EditorCommandChain = {
   setDetails: () => EditorCommandChain
   run: () => boolean
   setCellAttribute: (name: string, value: unknown) => EditorCommandChain
-  setImage: (attrs: { src: string, caption?: string, credit?: string, spoiler?: boolean }) => EditorCommandChain
+  setImage: (attrs: { src: string, caption?: string, credit?: string, spoiler?: boolean, mediaType?: string | null }) => EditorCommandChain
   setLink: (attrs: { href: string }) => EditorCommandChain
   setMeta: (key: string, value: unknown) => EditorCommandChain
   updateAttributes: (typeOrName: string, attributes: Record<string, unknown>) => EditorCommandChain
@@ -211,7 +211,7 @@ const uploadAndInsertImages = async (editor: LooseEditor, files: File[]) => {
   for (const file of images) {
     try {
       const url = await uploadImage(file)
-      editor.chain().focus().setImage({ src: url }).run()
+      editor.chain().focus().setImage({ src: url, mediaType: file.type }).run()
       toast.add({
         title: 'Image inserted',
         description: publicSiteConfigured.value ? undefined : 'It previews locally, but sending needs NUXT_PUBLIC_SITE_URL to be a public HTTPS URL.',
@@ -287,9 +287,21 @@ type TelegramImageAttrs = {
   caption?: string | null
   credit?: string | null
   spoiler?: boolean | null
+  mediaType?: string | null
 }
 
 const getTextContent = (element: Element | null) => element?.textContent?.trim() || null
+
+const isGifMediaSource = (src: string, mediaType?: string | null) => {
+  if (mediaType === 'image/gif') return true
+
+  try {
+    const url = new URL(src, 'https://example.invalid')
+    return url.pathname.toLowerCase().endsWith('.gif')
+  } catch {
+    return /\.gif(?:$|[?#])/i.test(src)
+  }
+}
 
 const getFigureCaptionAttrs = (figure: Element) => {
   const figcaption = figure.querySelector('figcaption')
@@ -306,16 +318,17 @@ const getFigureCaptionAttrs = (figure: Element) => {
 }
 
 const getImageParseAttrs = (element: Element): TelegramImageAttrs | false => {
-  const image = element.matches('img') ? element : element.querySelector('img')
-  if (!image) return false
+  const media = element.matches('img, video') ? element : element.querySelector('img, video')
+  if (!media) return false
 
-  const src = image?.getAttribute('src')
+  const src = media?.getAttribute('src')
   if (!src) return false
 
   return {
     src,
-    alt: image.getAttribute('alt'),
-    spoiler: image.hasAttribute('tg-spoiler'),
+    alt: media.getAttribute('alt'),
+    spoiler: media.hasAttribute('tg-spoiler'),
+    mediaType: media.matches('video') ? 'image/gif' : null,
     ...(element.matches('figure') ? getFigureCaptionAttrs(element) : { caption: null, credit: null })
   }
 }
@@ -346,7 +359,8 @@ const TelegramImage = TiptapNode.create({
       alt: { default: null },
       caption: { default: null },
       credit: { default: null },
-      spoiler: { default: false }
+      spoiler: { default: false },
+      mediaType: { default: null }
     }
   },
 
@@ -359,21 +373,32 @@ const TelegramImage = TiptapNode.create({
       {
         tag: 'img[src]',
         getAttrs: getImageParseAttrs
+      },
+      {
+        tag: 'video[src]',
+        getAttrs: getImageParseAttrs
       }
     ]
   },
 
   renderHTML({ node }) {
     const attrs = node.attrs as TelegramImageAttrs
-    const imageAttrs = {
+    const isGif = isGifMediaSource(attrs.src, attrs.mediaType)
+    const mediaAttrs = {
       src: attrs.src,
-      ...(attrs.alt ? { alt: attrs.alt } : {}),
+      ...(!isGif && attrs.alt ? { alt: attrs.alt } : {}),
       ...(attrs.spoiler ? { 'tg-spoiler': '' } : {})
     }
 
     const caption = attrs.caption?.trim()
     const credit = attrs.credit?.trim()
-    const children: unknown[] = ['figure', ['img', imageAttrs]]
+    const mediaNode = [isGif ? 'video' : 'img', mediaAttrs]
+
+    if (isGif && !caption && !credit) {
+      return mediaNode as ['video', Record<string, unknown>]
+    }
+
+    const children: unknown[] = ['figure', mediaNode]
 
     if (caption || credit) {
       children.push([
@@ -394,6 +419,7 @@ const TelegramImage = TiptapNode.create({
           attrs: {
             caption: null,
             credit: null,
+            mediaType: null,
             spoiler: false,
             ...attrs
           }
@@ -407,6 +433,7 @@ const TelegramImage = TiptapNode.create({
       const figure = document.createElement('figure')
       const mediaWrap = document.createElement('div')
       const image = document.createElement('img')
+      const video = document.createElement('video')
       const spoilerButton = document.createElement('button')
       const spoilerIcon = document.createElement('span')
       const captionInput = document.createElement('textarea')
@@ -430,7 +457,11 @@ const TelegramImage = TiptapNode.create({
       creditInput.placeholder = 'Add credit'
       creditInput.setAttribute('aria-label', 'Image credit')
 
-      mediaWrap.append(image, spoilerButton)
+      video.muted = true
+      video.loop = true
+      video.playsInline = true
+      video.autoplay = true
+      mediaWrap.append(image, video, spoilerButton)
       figure.append(mediaWrap, captionInput, creditInput)
 
       const isImageControlEvent = (event: Event) => {
@@ -445,10 +476,15 @@ const TelegramImage = TiptapNode.create({
 
       const sync = () => {
         const attrs = node.attrs as TelegramImageAttrs
-        image.src = attrs.src || ''
+        const isGif = isGifMediaSource(attrs.src || '', attrs.mediaType)
+        image.hidden = isGif
+        video.hidden = !isGif
+        image.src = isGif ? '' : attrs.src || ''
+        video.src = isGif ? attrs.src || '' : ''
         image.alt = attrs.alt || ''
         captionInput.value = attrs.caption || ''
         creditInput.value = attrs.credit || ''
+        figure.classList.toggle('is-gif', isGif)
         figure.classList.toggle('has-spoiler', Boolean(attrs.spoiler))
         spoilerButton.classList.toggle('is-active', Boolean(attrs.spoiler))
         spoilerButton.setAttribute('aria-pressed', attrs.spoiler ? 'true' : 'false')
@@ -658,13 +694,18 @@ const escapeRegExp = (value: string) => {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
 
-const replaceImageUploadBlock = (id: string, url: string) => {
+const createTelegramMediaHtml = (url: string, mediaType?: string | null) => {
+  const src = escapeAttribute(url)
+  return isGifMediaSource(url, mediaType) ? `<video src="${src}"></video>` : `<figure><img src="${src}"></figure>`
+}
+
+const replaceImageUploadBlock = (id: string, url: string, mediaType?: string | null) => {
   const blockPattern = new RegExp(`<div\\b(?=[^>]*\\bdata-image-upload-id=["']${escapeRegExp(id)}["'])[^>]*>[\\s\\S]*?<\\/div>`, 'i')
-  const imageFigure = `<figure><img src="${escapeAttribute(url)}"></figure>`
-  const nextContent = content.value.replace(blockPattern, imageFigure)
+  const mediaHtml = createTelegramMediaHtml(url, mediaType)
+  const nextContent = content.value.replace(blockPattern, mediaHtml)
 
   if (nextContent === content.value) {
-    content.value = `${content.value}${imageFigure}`
+    content.value = `${content.value}${mediaHtml}`
   } else {
     content.value = nextContent
   }
@@ -677,7 +718,7 @@ const uploadImageForBlock = async (id: string, file: File) => {
 
   try {
     const url = await uploadImage(file)
-    replaceImageUploadBlock(id, url)
+    replaceImageUploadBlock(id, url, file.type)
     toast.add({
       title: 'Image inserted',
       description: publicSiteConfigured.value ? undefined : 'It previews locally, but sending needs NUXT_PUBLIC_SITE_URL to be a public HTTPS URL.',
@@ -1262,8 +1303,9 @@ const replaceSelectedImage = (editor: unknown) => {
 
   chain.deleteRange({ from: range.from, to: range.to }).setImage({
     ...range.node.attrs,
-    src: imageUrl.value
-  } as { src: string, caption?: string, credit?: string, spoiler?: boolean }).run()
+    src: imageUrl.value,
+    mediaType: null
+  } as { src: string, caption?: string, credit?: string, spoiler?: boolean, mediaType?: string | null }).run()
 }
 
 const deleteSelectedImage = (editor: unknown) => {

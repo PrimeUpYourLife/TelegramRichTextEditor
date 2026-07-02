@@ -93,7 +93,7 @@ const allowedAttributes: sanitizeHtml.IOptions['allowedAttributes'] = {
 export function prepareTelegramHtml(input: string, publicMediaRequired = true): TelegramHtmlResult {
   const warnings: string[] = []
   const errors: string[] = []
-  const normalized = normalizeQuoteAuthors(normalizeTaskLists(normalizeDetailsContent(removeEditorOnlyBlocks(input))))
+  const normalized = normalizeGifImages(normalizeQuoteAuthors(normalizeTaskLists(normalizeDetailsContent(removeEditorOnlyBlocks(input)))))
 
   const html = sanitizeHtml(normalized, {
     allowedTags: supportedTags,
@@ -199,6 +199,31 @@ export function removeEditorOnlyBlocks(input: string) {
   return root.toString()
 }
 
+export function normalizeGifImages(input: string) {
+  const root = parse(input, {
+    blockTextElements: {
+      script: false,
+      noscript: false,
+      style: false,
+      pre: true
+    }
+  })
+
+  for (const image of root.querySelectorAll('img[src]')) {
+    const src = image.getAttribute('src') || ''
+    if (!isGifMediaSrc(src)) continue
+
+    const attrs = [`src="${escapeHtmlAttribute(src)}"`]
+    if (image.hasAttribute('tg-spoiler')) {
+      attrs.push('tg-spoiler')
+    }
+
+    image.replaceWith(`<video ${attrs.join(' ')}></video>`)
+  }
+
+  return root.toString()
+}
+
 export function normalizeQuoteAuthors(input: string) {
   const root = parse(input, {
     blockTextElements: {
@@ -253,6 +278,23 @@ export function countRichBlocks(html: string) {
 
 function unwrapSingleParagraph(value: string) {
   return value.trim().replace(/^<p>([\s\S]*)<\/p>$/i, '$1')
+}
+
+function isGifMediaSrc(value: string) {
+  try {
+    const url = new URL(value, 'https://example.invalid')
+    return url.pathname.toLowerCase().endsWith('.gif')
+  } catch {
+    return /\.gif(?:$|[?#])/i.test(value)
+  }
+}
+
+function escapeHtmlAttribute(value: string) {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
 }
 
 function findMediaUrlIssues(html: string, publicMediaRequired: boolean) {

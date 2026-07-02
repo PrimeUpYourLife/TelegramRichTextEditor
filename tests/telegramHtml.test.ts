@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { normalizeDetailsContent, normalizeQuoteAuthors, normalizeTaskLists, prepareTelegramHtml, removeEditorOnlyBlocks } from '../utils/telegramHtml'
+import { normalizeDetailsContent, normalizeGifImages, normalizeQuoteAuthors, normalizeTaskLists, prepareTelegramHtml, removeEditorOnlyBlocks } from '../utils/telegramHtml'
 
 describe('prepareTelegramHtml', () => {
   it('keeps requested Telegram inline and block tags', () => {
@@ -85,6 +85,17 @@ describe('prepareTelegramHtml', () => {
       expect(result.errors).toEqual([])
       expect(result.html).toBe(testCase.expected)
     }
+  })
+
+  it('normalizes GIF images to Telegram video animations', () => {
+    const input = '<img src="https://telegram.org/example/animation.gif?cache=1" alt="Animation" tg-spoiler>'
+
+    expect(normalizeGifImages(input)).toBe('<video src="https://telegram.org/example/animation.gif?cache=1" tg-spoiler></video>')
+
+    const result = prepareTelegramHtml(input)
+
+    expect(result.errors).toEqual([])
+    expect(result.html).toBe('<video src="https://telegram.org/example/animation.gif?cache=1" tg-spoiler></video>')
   })
 
   it('normalizes Tiptap task lists to Telegram checkbox HTML', () => {
