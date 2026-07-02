@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { normalizeQuoteAuthors, normalizeTaskLists, prepareTelegramHtml } from '../utils/telegramHtml'
+import { normalizeQuoteAuthors, normalizeTaskLists, prepareTelegramHtml, removeEditorOnlyBlocks } from '../utils/telegramHtml'
 
 describe('prepareTelegramHtml', () => {
   it('keeps requested Telegram inline and block tags', () => {
@@ -65,6 +65,24 @@ describe('prepareTelegramHtml', () => {
     const result = prepareTelegramHtml(input)
     expect(result.errors).toEqual([])
     expect(result.html).toBe('<blockquote><p>Quote line</p><cite>Author Name</cite></blockquote>')
+  })
+
+  it('removes pending editor image upload blocks from output', () => {
+    const input = '<h1>Post</h1><div data-image-upload-id="image-upload-1" class="image-upload-block"><span class="image-upload-icon"></span><p>Upload an image</p><span class="image-upload-message">PNG, JPG, WebP or GIF (max. 8MB)</span></div><p>Body</p>'
+
+    expect(removeEditorOnlyBlocks(input)).toBe('<h1>Post</h1><p>Body</p>')
+
+    const result = prepareTelegramHtml(input)
+    expect(result.errors).toEqual([])
+    expect(result.warnings).toEqual([])
+    expect(result.html).toBe('<h1>Post</h1><p>Body</p>')
+  })
+
+  it('treats a pending editor image upload block by itself as empty output', () => {
+    const result = prepareTelegramHtml('<div data-image-upload-id="image-upload-1"><p>Upload an image</p></div>')
+
+    expect(result.html).toBe('')
+    expect(result.errors).toEqual(['The rich message is empty after Telegram HTML cleanup.'])
   })
 
   it('keeps only the final marked blockquote row as the author', () => {

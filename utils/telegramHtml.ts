@@ -93,7 +93,7 @@ const allowedAttributes: sanitizeHtml.IOptions['allowedAttributes'] = {
 export function prepareTelegramHtml(input: string, publicMediaRequired = true): TelegramHtmlResult {
   const warnings: string[] = []
   const errors: string[] = []
-  const normalized = normalizeQuoteAuthors(normalizeTaskLists(input))
+  const normalized = normalizeQuoteAuthors(normalizeTaskLists(removeEditorOnlyBlocks(input)))
 
   const html = sanitizeHtml(normalized, {
     allowedTags: supportedTags,
@@ -177,6 +177,23 @@ export function normalizeTaskLists(input: string) {
       item.removeAttribute('data-checked')
       item.set_content(`<input type="checkbox"${checked ? ' checked' : ''}>${content}`)
     }
+  }
+
+  return root.toString()
+}
+
+export function removeEditorOnlyBlocks(input: string) {
+  const root = parse(input, {
+    blockTextElements: {
+      script: false,
+      noscript: false,
+      style: false,
+      pre: true
+    }
+  })
+
+  for (const block of root.querySelectorAll('[data-image-upload-id]')) {
+    block.remove()
   }
 
   return root.toString()
