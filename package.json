@@ -16,6 +16,7 @@
   "dependencies": {
     "@iconify-json/lucide": "^1.2.81",
     "@nuxt/ui": "^4.9.0",
+    "@tiptap/core": "^3.27.1",
     "@tiptap/extension-details": "^3.27.1",
     "@tiptap/extension-file-handler": "^3.27.1",
     "@tiptap/extension-highlight": "^3.27.1",

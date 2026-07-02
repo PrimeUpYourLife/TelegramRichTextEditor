@@ -30,3 +30,33 @@ test('editor can prepare a Telegram rich message', async ({ page }) => {
   await page.getByRole('button', { name: 'Send' }).click()
   await expect(page.getByText('Rich message sent', { exact: true }).last()).toBeVisible()
 })
+
+test('image block opens an upload target from the add menu', async ({ page }) => {
+  await page.route('**/api/uploads/image', async (route) => {
+    await route.fulfill({
+      contentType: 'application/json',
+      body: JSON.stringify({ url: 'https://example.com/uploads/editor-image.png' })
+    })
+  })
+
+  await page.goto('/', { waitUntil: 'networkidle' })
+
+  await page.locator('.ProseMirror h1').hover()
+  await page.getByTestId('block-add-button').click()
+  await page.getByRole('menuitem', { name: 'Image' }).click()
+
+  const uploadBlock = page.locator('.ProseMirror .image-upload-block')
+  await expect(uploadBlock).toBeVisible()
+  await expect(uploadBlock).toContainText('Upload an image')
+
+  const fileChooserPromise = page.waitForEvent('filechooser')
+  await uploadBlock.click()
+  const fileChooser = await fileChooserPromise
+  await fileChooser.setFiles({
+    name: 'editor-image.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from('fake image')
+  })
+
+  await expect(page.locator('.ProseMirror img[src="https://example.com/uploads/editor-image.png"]')).toBeVisible()
+})

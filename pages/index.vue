@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { DropdownMenuItem, EditorToolbarItem } from '@nuxt/ui'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { mergeAttributes, Node as TiptapNode } from '@tiptap/core'
 import { Details, DetailsContent, DetailsSummary } from '@tiptap/extension-details'
 import FileHandler from '@tiptap/extension-file-handler'
 import Highlight from '@tiptap/extension-highlight'
@@ -100,6 +101,12 @@ type EditorNodeChange = {
   pos: number
 }
 
+type ImageUploadBlockState = {
+  dragging: boolean
+  error: string
+  uploading: boolean
+}
+
 type ToolbarShouldShowArgs = {
   editor: unknown
   view: { hasFocus: () => boolean }
@@ -132,6 +139,7 @@ const activePanel = ref<'preview' | 'source'>('preview')
 const selectedEditorNode = ref<EditorNodeChange | null>(null)
 const activeEditor = ref<unknown>(null)
 const selectionContextVersion = ref(0)
+const imageUploadBlocks = ref<Record<string, ImageUploadBlockState>>({})
 
 const content = ref(`<h1>Telegram Rich Text Draft</h1>
 <p>Write a post with <strong>bold text</strong>, <em>italic text</em>, <u>underlined text</u>, <s>strikethrough text</s>, <mark>marked text</mark>, <sub>subscript text</sub>, and <sup>superscript text</sup>.</p>
@@ -191,6 +199,44 @@ const uploadAndInsertImages = async (editor: LooseEditor, files: File[]) => {
   }
 }
 
+const createImageUploadBlockState = (): ImageUploadBlockState => ({
+  dragging: false,
+  error: '',
+  uploading: false
+})
+
+const registerImageUploadBlock = (id: string) => {
+  imageUploadBlocks.value = {
+    ...imageUploadBlocks.value,
+    [id]: createImageUploadBlockState()
+  }
+}
+
+const updateImageUploadBlock = (id: string, state: Partial<ImageUploadBlockState>) => {
+  const nextState = {
+    ...(imageUploadBlocks.value[id] || createImageUploadBlockState()),
+    ...state
+  }
+
+  imageUploadBlocks.value = {
+    ...imageUploadBlocks.value,
+    [id]: nextState
+  }
+
+  if (import.meta.client) {
+    const block = document.querySelector<HTMLElement>(`[data-image-upload-id="${CSS.escape(id)}"]`)
+    block?.classList.toggle('is-dragging', nextState.dragging)
+    block?.classList.toggle('is-uploading', nextState.uploading)
+    block?.classList.toggle('has-error', Boolean(nextState.error))
+    block?.style.setProperty('--image-upload-message', `"${nextState.error || 'PNG, JPG, WebP or GIF (max. 8MB)'}"`)
+  }
+}
+
+const removeImageUploadBlock = (id: string) => {
+  const { [id]: _removed, ...nextBlocks } = imageUploadBlocks.value
+  imageUploadBlocks.value = nextBlocks
+}
+
 const TelegramParagraph = Paragraph.extend({
   addAttributes() {
     return {
@@ -205,8 +251,51 @@ const TelegramParagraph = Paragraph.extend({
   }
 })
 
+const ImageUploadBlock = TiptapNode.create({
+  name: 'imageUploadBlock',
+  group: 'block',
+  atom: true,
+  selectable: true,
+  draggable: false,
+
+  addAttributes() {
+    return {
+      id: {
+        default: null,
+        parseHTML: element => element.getAttribute('data-image-upload-id'),
+        renderHTML: attributes => ({
+          'data-image-upload-id': attributes.id
+        })
+      }
+    }
+  },
+
+  parseHTML() {
+    return [{
+      tag: 'div[data-image-upload-id]'
+    }]
+  },
+
+  renderHTML({ HTMLAttributes }) {
+    return [
+      'div',
+      mergeAttributes(HTMLAttributes, {
+        class: 'image-upload-block',
+        contenteditable: 'false',
+        tabindex: '0',
+        role: 'button',
+        'aria-label': 'Upload an image'
+      }),
+      ['span', { class: 'image-upload-icon i-lucide-image' }],
+      ['p', 'Upload an image'],
+      ['span', 'PNG, JPG, WebP or GIF (max. 8MB)']
+    ]
+  }
+})
+
 const editorExtensions = [
   TelegramParagraph,
+  ImageUploadBlock,
   Highlight.configure({ multicolor: false }),
   Subscript,
   Superscript,
@@ -249,6 +338,139 @@ const insertHtmlAfterBlock = (editor: unknown, html: string) => {
   }
 
   looseEditor.chain().focus().insertContentAt(insertPosition, html).run()
+}
+
+const insertImageUploadBlock = (editor: unknown) => {
+  const id = `image-upload-${crypto.randomUUID()}`
+  registerImageUploadBlock(id)
+  const looseEditor = toLooseEditor(editor)
+  const insertPosition = getBlockInsertPosition(editor)
+  const node = {
+    type: 'imageUploadBlock',
+    attrs: { id }
+  }
+
+  if (insertPosition === undefined) {
+    looseEditor.chain().focus().insertContent(node).run()
+    return
+  }
+
+  looseEditor.chain().focus().insertContentAt(insertPosition, node).run()
+}
+
+const escapeRegExp = (value: string) => {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+const replaceImageUploadBlock = (id: string, url: string) => {
+  const blockPattern = new RegExp(`<div\\b(?=[^>]*\\bdata-image-upload-id=["']${escapeRegExp(id)}["'])[^>]*>[\\s\\S]*?<\\/div>`, 'i')
+  const nextContent = content.value.replace(blockPattern, `<img src="${escapeAttribute(url)}">`)
+
+  if (nextContent === content.value) {
+    content.value = `${content.value}<img src="${escapeAttribute(url)}">`
+  } else {
+    content.value = nextContent
+  }
+
+  removeImageUploadBlock(id)
+}
+
+const uploadImageForBlock = async (id: string, file: File) => {
+  updateImageUploadBlock(id, { dragging: false, error: '', uploading: true })
+
+  try {
+    const url = await uploadImage(file)
+    replaceImageUploadBlock(id, url)
+    toast.add({
+      title: 'Image inserted',
+      description: publicSiteConfigured.value ? undefined : 'It previews locally, but sending needs NUXT_PUBLIC_SITE_URL to be a public HTTPS URL.',
+      icon: 'i-lucide-image',
+      color: publicSiteConfigured.value ? 'success' : 'warning'
+    })
+  } catch (error) {
+    updateImageUploadBlock(id, {
+      error: error instanceof Error ? error.message : 'The image could not be uploaded.',
+      uploading: false
+    })
+  }
+}
+
+const pickImageForBlock = (id: string) => {
+  const input = document.createElement('input')
+  input.type = 'file'
+  input.accept = 'image/png,image/jpeg,image/webp,image/gif'
+  input.addEventListener('change', () => {
+    const file = input.files?.[0]
+    if (file) void uploadImageForBlock(id, file)
+  }, { once: true })
+  input.click()
+}
+
+const getImageUploadBlockId = (target: EventTarget | null) => {
+  if (!(target instanceof Element)) return null
+
+  return target.closest<HTMLElement>('[data-image-upload-id]')?.dataset.imageUploadId || null
+}
+
+const getDroppedImage = (event: DragEvent) => {
+  return Array.from(event.dataTransfer?.files || []).find(file => file.type.startsWith('image/'))
+}
+
+const onEditorClick = (event: MouseEvent) => {
+  const id = getImageUploadBlockId(event.target)
+  if (!id || imageUploadBlocks.value[id]?.uploading) return
+
+  event.preventDefault()
+  pickImageForBlock(id)
+}
+
+const onEditorKeydown = (event: KeyboardEvent) => {
+  if (event.key !== 'Enter' && event.key !== ' ') return
+
+  const id = getImageUploadBlockId(event.target)
+  if (!id || imageUploadBlocks.value[id]?.uploading) return
+
+  event.preventDefault()
+  pickImageForBlock(id)
+}
+
+const onEditorDragover = (event: DragEvent) => {
+  const id = getImageUploadBlockId(event.target)
+  if (!id) return
+
+  event.preventDefault()
+  if (event.dataTransfer) {
+    event.dataTransfer.dropEffect = 'copy'
+  }
+  updateImageUploadBlock(id, { dragging: true })
+}
+
+const onEditorDragleave = (event: DragEvent) => {
+  const id = getImageUploadBlockId(event.target)
+  if (!id) return
+
+  const nextTarget = event.relatedTarget
+  if (nextTarget instanceof Node && event.currentTarget instanceof Element) {
+    const block = event.currentTarget.querySelector(`[data-image-upload-id="${CSS.escape(id)}"]`)
+    if (block?.contains(nextTarget)) return
+  }
+
+  updateImageUploadBlock(id, { dragging: false })
+}
+
+const onEditorDrop = (event: DragEvent) => {
+  const id = getImageUploadBlockId(event.target)
+  if (!id || imageUploadBlocks.value[id]?.uploading) return
+
+  event.preventDefault()
+  const image = getDroppedImage(event)
+
+  if (!image) {
+    updateImageUploadBlock(id, { dragging: false, error: 'Drop a PNG, JPG, WebP, or GIF image.' })
+    return
+  }
+
+  void uploadImageForBlock(id, image)
 }
 
 const runEditorAction = (action: () => unknown) => {
@@ -464,7 +686,7 @@ const getBlockInsertItems = (editor: unknown): DropdownMenuItem[][] => [[
   {
     label: 'Image',
     icon: 'i-lucide-image-plus',
-    onSelect: () => insertHtmlAfterBlock(editor, `<img src="${escapeAttribute(imageUrl.value)}">`)
+    onSelect: () => insertImageUploadBlock(editor)
   },
   {
     label: 'Checklist',
@@ -949,7 +1171,14 @@ const escapeAttribute = (value: string) => {
           </div>
         </div>
 
-        <div class="rounded-lg border border-muted bg-default">
+        <div
+          class="rounded-lg border border-muted bg-default"
+          @click="onEditorClick"
+          @keydown="onEditorKeydown"
+          @dragover="onEditorDragover"
+          @dragleave="onEditorDragleave"
+          @drop="onEditorDrop"
+        >
           <UEditor
             v-slot="{ editor }"
             v-model="content"
