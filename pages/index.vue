@@ -288,7 +288,7 @@ const ImageUploadBlock = TiptapNode.create({
       }),
       ['span', { class: 'image-upload-icon i-lucide-image' }],
       ['p', 'Upload an image'],
-      ['span', 'PNG, JPG, WebP or GIF (max. 8MB)']
+      ['span', { class: 'image-upload-message' }, 'PNG, JPG, WebP or GIF (max. 8MB)']
     ]
   }
 })

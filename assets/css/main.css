@@ -198,21 +198,21 @@ html {
   margin: 0;
 }
 
-.ProseMirror .image-upload-block > span {
+.ProseMirror .image-upload-message {
   color: color-mix(in srgb, white 82%, transparent);
   font-size: clamp(1rem, 1.45vw, 1.45rem);
   line-height: 1.3;
 }
 
-.ProseMirror .image-upload-block > span::before {
+.ProseMirror .image-upload-message::before {
   content: var(--image-upload-message, "PNG, JPG, WebP or GIF (max. 8MB)");
 }
 
-.ProseMirror .image-upload-block > span {
+.ProseMirror .image-upload-message {
   font-size: 0;
 }
 
-.ProseMirror .image-upload-block > span::before {
+.ProseMirror .image-upload-message::before {
   font-size: clamp(1rem, 1.45vw, 1.45rem);
 }
 
