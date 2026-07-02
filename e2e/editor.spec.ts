@@ -49,6 +49,7 @@ test('image block opens an upload target from the add menu', async ({ page }) =>
   await expect(uploadBlock).toBeVisible()
   await expect(uploadBlock).toContainText('Upload an image')
   await expect(uploadBlock.locator('.image-upload-icon')).toBeVisible()
+  await expect(uploadBlock.locator('.image-upload-icon .i-lucide-image')).toBeVisible()
   await expect(uploadBlock.locator('.image-upload-message')).toContainText('PNG, JPG, WebP or GIF (max. 8MB)')
 
   await page.getByTestId('source-tab').click()

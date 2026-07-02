@@ -286,7 +286,7 @@ const ImageUploadBlock = TiptapNode.create({
         role: 'button',
         'aria-label': 'Upload an image'
       }),
-      ['span', { class: 'image-upload-icon i-lucide-image' }],
+      ['span', { class: 'image-upload-icon' }, ['span', { class: 'i-lucide-image' }]],
       ['p', 'Upload an image'],
       ['span', { class: 'image-upload-message' }, 'PNG, JPG, WebP or GIF (max. 8MB)']
     ]
