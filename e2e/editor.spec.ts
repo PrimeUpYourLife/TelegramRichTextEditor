@@ -75,8 +75,10 @@ test('details body can contain and highlight rich blocks', async ({ page }) => {
   await page.getByTestId('block-action-button').click()
   await page.getByRole('menuitem', { name: 'Move into details' }).click()
 
+  const details = page.locator('.ProseMirror div[data-type="details"]')
   const detailsBody = page.locator('.ProseMirror div[data-type="detailsContent"]')
   await expect(detailsBody.locator('h1')).toHaveText('Telegram Rich Text Draft')
+  await expect(details.getByRole('button', { name: /Preview state: OPEN/ })).toBeVisible()
 
   await detailsBody.locator('h1').hover()
   await page.getByTestId('block-add-button').click()
@@ -87,6 +89,16 @@ test('details body can contain and highlight rich blocks', async ({ page }) => {
   await page.locator('.ProseMirror div[data-type="details"]').hover()
   await expect(detailsBody).toHaveCSS('box-shadow', /inset/)
 
+  await details.getByRole('button', { name: /Preview state: OPEN/ }).click()
+  await expect(details.getByRole('button', { name: /Preview state: CLOSED/ })).toBeVisible()
+  await expect(detailsBody.locator('h1')).toBeVisible()
+
   await page.getByTestId('source-tab').click()
-  await expect(page.getByTestId('source-html')).toHaveValue(/<details open><summary>Title<\/summary><h1>Telegram Rich Text Draft<\/h1><blockquote>/)
+  await expect(page.getByTestId('source-html')).toHaveValue(/<details><summary>Title<\/summary><h1>Telegram Rich Text Draft<\/h1><blockquote>/)
+  await expect(page.getByTestId('source-html')).not.toHaveValue(/<details open>/)
+
+  await page.getByTestId('preview-tab').click()
+  const previewDetails = page.locator('.telegram-preview details')
+  await expect(previewDetails.locator('summary')).toHaveText('Title')
+  await expect(previewDetails.locator('h1')).toBeHidden()
 })

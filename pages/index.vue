@@ -298,6 +298,32 @@ const ImageUploadBlock = TiptapNode.create({
   }
 })
 
+const TelegramDetailsContent = DetailsContent.extend({
+  addNodeView() {
+    return ({ HTMLAttributes }) => {
+      const dom = document.createElement('div')
+      const attributes = mergeAttributes(this.options.HTMLAttributes, HTMLAttributes, {
+        'data-type': this.name
+      })
+
+      Object.entries(attributes).forEach(([key, value]) => dom.setAttribute(key, value))
+
+      return {
+        dom,
+        contentDOM: dom,
+        ignoreMutation(mutation) {
+          if (mutation.type === 'selection') {
+            return false
+          }
+
+          return !dom.contains(mutation.target) || dom === mutation.target
+        },
+        update: updatedNode => updatedNode.type === this.type
+      }
+    }
+  }
+})
+
 const editorExtensions = [
   TelegramParagraph,
   ImageUploadBlock,
@@ -311,9 +337,17 @@ const editorExtensions = [
   }),
   TaskList,
   TaskItem.configure({ nested: true }),
-  Details.configure({ persist: true }),
+  Details.configure({
+    persist: true,
+    renderToggleButton: ({ element, isOpen }) => {
+      const label = isOpen ? 'OPEN' : 'CLOSED'
+      element.textContent = label
+      element.dataset.state = label.toLowerCase()
+      element.setAttribute('aria-label', `Preview state: ${label}. Click to switch.`)
+    }
+  }),
   DetailsSummary,
-  DetailsContent,
+  TelegramDetailsContent,
   FileHandler.configure({
     allowedMimeTypes: ['image/jpeg', 'image/png', 'image/webp', 'image/gif'],
     onPaste: (editor, files) => {
