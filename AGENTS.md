@@ -138,7 +138,8 @@ Important requirements:
 - Do not alter generated lockfile content unless dependency changes require it.
 - Use `rg` for code search.
 - Use `apply_patch` for manual file edits.
-- Do not push, deploy, merge, or sync unless explicitly instructed.
+- Do not push, merge, or sync unless explicitly instructed.
+- Do not deploy unless the user explicitly confirms deployment after local checks have completed.
 
 ## Quality Assurance
 
@@ -163,6 +164,27 @@ pnpm build
 
 Use Playwright for browser verification when UI behavior, responsive layout, uploads, or editor interactions change. Verify both desktop and mobile viewports for frontend changes.
 
+## Local Build and Railway Deployment
+
+Build and deployment work should happen locally on this device instead of through GitHub Actions.
+
+Required workflow:
+
+1. Install dependencies locally with `pnpm install --frozen-lockfile` when dependencies may be missing or stale.
+2. Run the relevant local checks from the Quality Assurance section.
+3. Build locally with `pnpm build`.
+4. If the build succeeds and deployment is requested, ask the user for explicit confirmation before deploying.
+5. After confirmation, deploy from the local CLI with `railway up`.
+
+Deployment rules:
+
+- Do not rely on GitHub Actions for build or deploy validation.
+- Do not trigger, modify, or wait on GitHub Actions as the deployment path unless the user explicitly asks for GitHub Actions work.
+- Use the local Railway CLI for deployment, and prefer the repository's existing Railway project/service context.
+- Before running `railway up`, confirm that the local working tree contains only intended deployable changes or clearly report any unrelated changes.
+- After `railway up`, verify Railway deployment health with the Railway MCP/server tools when available.
+- If `railway up` fails, report the error clearly and do not retry in a way that changes project configuration unless the user confirms the change.
+
 ## Commit Requirement
 
 If all required checks pass, the agent must create a Git commit before finishing the task.
@@ -173,7 +195,8 @@ Rules:
 - Use a clear, descriptive commit message.
 - Do not commit if tests or build fail.
 - Do not bypass failing checks.
-- Do not sync, push, deploy, or merge into the production branch unless explicitly instructed.
+- Do not sync, push, or merge into the production branch unless explicitly instructed.
+- Deployment with `railway up` is allowed only after the user confirms deployment.
 - If checks fail, report the failure clearly and leave the changes uncommitted.
 
 ## MCP Servers
@@ -208,4 +231,4 @@ Use when:
 - Troubleshooting infrastructure.
 - Checking production availability.
 
-Always verify deployment health after infrastructure changes.
+Use local CLI deployment with `railway up` after user confirmation, then verify deployment health.
