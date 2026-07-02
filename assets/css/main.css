@@ -301,3 +301,8 @@ html {
   content: "Uploading image";
   font-size: clamp(1.25rem, 1.8vw, 1.85rem);
 }
+
+.ProseMirror summary {
+  display: block;
+  font-weight: 700;
+}
