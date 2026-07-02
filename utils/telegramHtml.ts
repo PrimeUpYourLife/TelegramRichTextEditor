@@ -93,7 +93,7 @@ const allowedAttributes: sanitizeHtml.IOptions['allowedAttributes'] = {
 export function prepareTelegramHtml(input: string, publicMediaRequired = true): TelegramHtmlResult {
   const warnings: string[] = []
   const errors: string[] = []
-  const normalized = normalizeQuoteAuthors(normalizeTaskLists(removeEditorOnlyBlocks(input)))
+  const normalized = normalizeQuoteAuthors(normalizeTaskLists(normalizeDetailsContent(removeEditorOnlyBlocks(input))))
 
   const html = sanitizeHtml(normalized, {
     allowedTags: supportedTags,
@@ -224,6 +224,23 @@ export function normalizeQuoteAuthors(input: string) {
     if (author) {
       author.replaceWith(`<cite>${author.innerHTML}</cite>`)
     }
+  }
+
+  return root.toString()
+}
+
+export function normalizeDetailsContent(input: string) {
+  const root = parse(input, {
+    blockTextElements: {
+      script: false,
+      noscript: false,
+      style: false,
+      pre: true
+    }
+  })
+
+  for (const content of root.querySelectorAll('details > div[data-type="detailsContent"]')) {
+    content.replaceWith(content.innerHTML)
   }
 
   return root.toString()

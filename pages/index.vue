@@ -19,6 +19,9 @@ import { isPublicHttpsUrl } from '~/utils/uploads'
 type ProseMirrorNode = {
   attrs: Record<string, unknown>
   nodeAt?: (pos: number) => ProseMirrorNode | null
+  nodeSize?: number
+  textContent?: string
+  toJSON?: () => unknown
   type: { name?: string }
   descendants: (
     callback: (node: ProseMirrorNode, pos: number, parent: unknown) => boolean | undefined
@@ -60,8 +63,9 @@ type EditorCommandChain = {
   extendMarkRange: (mark: string) => EditorCommandChain
   focus: () => EditorCommandChain
   insertContent: (content: unknown) => EditorCommandChain
-  insertContentAt: (pos: number, content: unknown) => EditorCommandChain
+  insertContentAt: (pos: number | { from: number, to: number }, content: unknown) => EditorCommandChain
   insertTable: (options: { rows: number, cols: number, withHeaderRow?: boolean }) => EditorCommandChain
+  setDetails: () => EditorCommandChain
   run: () => boolean
   setCellAttribute: (name: string, value: unknown) => EditorCommandChain
   setImage: (attrs: { src: string }) => EditorCommandChain
@@ -88,7 +92,7 @@ interface LooseEditor {
       to: number
     }
     doc: {
-      nodeAt: (pos: number) => { attrs?: Record<string, unknown>, nodeSize: number, textContent: string, type?: { name?: string } } | null
+      nodeAt: (pos: number) => ProseMirrorNode | null
       textBetween: (from: number, to: number, blockSeparator?: string, leafText?: string) => string
     }
   }
@@ -135,6 +139,7 @@ const explicitListValue = ref(7)
 const explicitListType = ref('i')
 const detailsSummary = ref('Title')
 const detailsContent = ref('Content')
+const detailsOpen = ref(true)
 const activePanel = ref<'preview' | 'source'>('preview')
 const selectedEditorNode = ref<EditorNodeChange | null>(null)
 const activeEditor = ref<unknown>(null)
@@ -325,7 +330,26 @@ const getBlockInsertPosition = (editor: unknown) => {
   const node = looseEditor.state?.doc.nodeAt(selectedNode.pos)
   if (!node) return undefined
 
-  return selectedNode.pos + node.nodeSize
+  if (node.type.name === 'details') {
+    return getDetailsBodyEndPosition(node, selectedNode.pos)
+  }
+
+  return node.nodeSize ? selectedNode.pos + node.nodeSize : undefined
+}
+
+const getDetailsBodyEndPosition = (detailsNode: ProseMirrorNode, detailsPos: number) => {
+  let bodyEndPosition: number | undefined
+
+  detailsNode.descendants((node, offset, parent) => {
+    if (parent === detailsNode && node.type.name === 'detailsContent' && node.nodeSize) {
+      bodyEndPosition = detailsPos + 1 + offset + node.nodeSize - 1
+      return false
+    }
+
+    return undefined
+  })
+
+  return bodyEndPosition
 }
 
 const insertHtmlAfterBlock = (editor: unknown, html: string) => {
@@ -636,7 +660,36 @@ const insertTaskList = (editor: unknown) => {
 }
 
 const insertDetails = (editor: unknown) => {
-  insertHtmlAfterBlock(editor, `<details><summary>${escapeHtml(detailsSummary.value)}</summary>${escapeHtml(detailsContent.value)}</details>`)
+  insertHtmlAfterBlock(editor, `<details${detailsOpen.value ? ' open' : ''}><summary>${escapeHtml(detailsSummary.value || 'Details')}</summary><p>${escapeHtml(detailsContent.value || 'Content')}</p></details>`)
+}
+
+const moveSelectedBlockIntoDetails = (editor: unknown) => {
+  const selectedNode = selectedEditorNode.value
+  if (!selectedNode) return
+
+  const looseEditor = toLooseEditor(editor)
+  const node = looseEditor.state?.doc.nodeAt(selectedNode.pos)
+  const blockContent = node?.toJSON?.()
+
+  if (!node?.nodeSize || !blockContent || node.type?.name === 'details') return
+
+  looseEditor.chain().focus().insertContentAt(
+    { from: selectedNode.pos, to: selectedNode.pos + node.nodeSize },
+    {
+      type: 'details',
+      attrs: { open: detailsOpen.value },
+      content: [
+        {
+          type: 'detailsSummary',
+          content: [{ type: 'text', text: detailsSummary.value || 'Details' }]
+        },
+        {
+          type: 'detailsContent',
+          content: [blockContent]
+        }
+      ]
+    }
+  ).run()
 }
 
 const insertTable = (editor: unknown) => {
@@ -653,7 +706,7 @@ const deleteSelectedBlock = (editor: unknown) => {
 
   const looseEditor = toLooseEditor(editor)
   const node = looseEditor.state?.doc.nodeAt(selectedNode.pos)
-  if (!node) return
+  if (!node?.nodeSize) return
 
   looseEditor.chain().focus().deleteRange({ from: selectedNode.pos, to: selectedNode.pos + node.nodeSize }).run()
 }
@@ -720,6 +773,13 @@ const getBlockActionItems = (editor: unknown): DropdownMenuItem[][] => [[
     type: 'label',
     label: selectedEditorNode.value?.node?.type || 'Block'
   },
+  ...(selectedEditorNode.value?.node?.type !== 'details'
+    ? [{
+        label: 'Move into details',
+        icon: 'i-lucide-list-collapse',
+        onSelect: () => moveSelectedBlockIntoDetails(editor)
+      }]
+    : []),
   {
     label: 'Delete',
     icon: 'i-lucide-trash',
@@ -906,7 +966,7 @@ const getImageNodeRange = (editor: unknown) => {
   if (pos === undefined) return null
 
   const node = looseEditor.state?.doc.nodeAt(pos)
-  if (node?.type?.name !== 'image') return null
+  if (node?.type?.name !== 'image' || !node.nodeSize) return null
 
   return {
     node,
@@ -1449,6 +1509,7 @@ const escapeAttribute = (value: string) => {
             <UFormField label="Details content">
               <UInput v-model="detailsContent" size="sm" />
             </UFormField>
+            <UCheckbox v-model="detailsOpen" label="Expanded by default" />
           </div>
         </div>
 

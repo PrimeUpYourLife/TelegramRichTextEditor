@@ -67,3 +67,26 @@ test('image block opens an upload target from the add menu', async ({ page }) =>
 
   await expect(page.locator('.ProseMirror img[src="https://example.com/uploads/editor-image.png"]')).toBeVisible()
 })
+
+test('details body can contain and highlight rich blocks', async ({ page }) => {
+  await page.goto('/', { waitUntil: 'networkidle' })
+
+  await page.locator('.ProseMirror h1').hover()
+  await page.getByTestId('block-action-button').click()
+  await page.getByRole('menuitem', { name: 'Move into details' }).click()
+
+  const detailsBody = page.locator('.ProseMirror div[data-type="detailsContent"]')
+  await expect(detailsBody.locator('h1')).toHaveText('Telegram Rich Text Draft')
+
+  await detailsBody.locator('h1').hover()
+  await page.getByTestId('block-add-button').click()
+  await page.getByRole('menuitem', { name: 'Quote' }).click()
+
+  await expect(detailsBody.locator('blockquote')).toContainText('Quoted text')
+
+  await page.locator('.ProseMirror div[data-type="details"]').hover()
+  await expect(detailsBody).toHaveCSS('box-shadow', /inset/)
+
+  await page.getByTestId('source-tab').click()
+  await expect(page.getByTestId('source-html')).toHaveValue(/<details open><summary>Title<\/summary><h1>Telegram Rich Text Draft<\/h1><blockquote>/)
+})

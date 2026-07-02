@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { normalizeQuoteAuthors, normalizeTaskLists, prepareTelegramHtml, removeEditorOnlyBlocks } from '../utils/telegramHtml'
+import { normalizeDetailsContent, normalizeQuoteAuthors, normalizeTaskLists, prepareTelegramHtml, removeEditorOnlyBlocks } from '../utils/telegramHtml'
 
 describe('prepareTelegramHtml', () => {
   it('keeps requested Telegram inline and block tags', () => {
@@ -13,7 +13,7 @@ describe('prepareTelegramHtml', () => {
       <ol start="3" type="a" reversed><li>ordered list item</li></ol>
       <blockquote>Quote<br>More<cite>The Author</cite></blockquote>
       <img src="https://telegram.org/example/photo.jpg"/>
-      <details><summary>Title</summary>Content</details>
+      <details open><summary>Title</summary><p>Content</p></details>
     `
 
     const result = prepareTelegramHtml(input)
@@ -27,7 +27,19 @@ describe('prepareTelegramHtml', () => {
     expect(result.html).toContain('<ol start="3" type="a" reversed>')
     expect(result.html).toContain('<cite>The Author</cite>')
     expect(result.html).toContain('<img src="https://telegram.org/example/photo.jpg" />')
-    expect(result.html).toContain('<details><summary>Title</summary>Content</details>')
+    expect(result.html).toContain('<details open><summary>Title</summary><p>Content</p></details>')
+  })
+
+  it('keeps rich block content inside Tiptap details bodies', () => {
+    const input = '<details open><summary>Release notes</summary><div data-type="detailsContent"><h2>Highlights</h2><blockquote><p>Nested quote</p><cite>Editor</cite></blockquote><ul><li>First item</li></ul></div></details>'
+
+    expect(normalizeDetailsContent(input)).toBe('<details open><summary>Release notes</summary><h2>Highlights</h2><blockquote><p>Nested quote</p><cite>Editor</cite></blockquote><ul><li>First item</li></ul></details>')
+
+    const result = prepareTelegramHtml(input)
+
+    expect(result.errors).toEqual([])
+    expect(result.warnings).toEqual([])
+    expect(result.html).toBe('<details open><summary>Release notes</summary><h2>Highlights</h2><blockquote><p>Nested quote</p><cite>Editor</cite></blockquote><ul><li>First item</li></ul></details>')
   })
 
   it('keeps complex table attributes supported by Telegram rich HTML', () => {
