@@ -42,6 +42,23 @@ test('editor restores an automatic local draft after reload', async ({ page }) =
   await expect(page.locator('.telegram-preview p')).toHaveText('Reload me later.')
 })
 
+test('theme toggle switches and persists dark mode', async ({ page }) => {
+  await page.goto('/', { waitUntil: 'networkidle' })
+  await page.evaluate(() => {
+    localStorage.setItem('nuxt-color-mode', 'light')
+  })
+  await page.reload({ waitUntil: 'networkidle' })
+
+  await expect(page.locator('html')).toHaveClass(/light/)
+  await page.getByTestId('theme-toggle').click()
+
+  await expect(page.locator('html')).toHaveClass(/dark/)
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('nuxt-color-mode'))).toBe('dark')
+
+  await page.reload({ waitUntil: 'networkidle' })
+  await expect(page.locator('html')).toHaveClass(/dark/)
+})
+
 test('image block opens an upload target from the add menu', async ({ page }) => {
   await page.route('**/api/uploads/image', async (route) => {
     await route.fulfill({

@@ -1253,6 +1253,14 @@ const escapeAttribute = (value: string) => {
         </div>
 
         <div class="flex flex-wrap items-center gap-2">
+          <UTooltip text="Toggle theme">
+            <UColorModeButton
+              data-testid="theme-toggle"
+              color="neutral"
+              variant="ghost"
+              size="md"
+            />
+          </UTooltip>
           <UButton
             icon="i-lucide-send"
             :loading="isSending"

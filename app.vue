@@ -38,17 +38,17 @@ const unlock = async () => {
 <template>
   <UApp>
     <NuxtPage v-if="isUnlocked" />
-    <main v-else class="min-h-screen bg-slate-950 text-white">
+    <main v-else class="min-h-screen bg-default text-default">
       <div class="mx-auto flex min-h-screen w-full max-w-md flex-col justify-center px-6 py-12">
         <div class="space-y-6">
           <div class="space-y-2">
-            <p class="text-sm font-medium text-primary-300">
+            <p class="text-sm font-medium text-primary">
               Telegram Rich Text Editor
             </p>
             <h1 class="text-3xl font-semibold tracking-normal">
               Password required
             </h1>
-            <p class="text-sm leading-6 text-slate-300">
+            <p class="text-sm leading-6 text-muted">
               Enter the app password to open the editor.
             </p>
           </div>
@@ -67,7 +67,7 @@ const unlock = async () => {
               :highlight="Boolean(authError)"
             />
 
-            <p v-if="authError" class="text-sm text-red-300" role="alert">
+            <p v-if="authError" class="text-sm text-error" role="alert">
               {{ authError }}
             </p>
 
