@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "build": "nuxt build",
-    "deploy": "pnpm build && railway up .output --path-as-root --no-gitignore",
+    "deploy": "pnpm build && railway up --service TelegramRichTextEditor -m \"Deploy TelegramRichTextEditor\"",
     "dev": "nuxt dev",
     "generate": "nuxt generate",
     "lint": "eslint .",
