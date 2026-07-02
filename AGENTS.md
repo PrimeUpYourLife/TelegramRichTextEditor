@@ -180,7 +180,7 @@ Rules:
 
 ### Required MCP Connections
 
-- `coolify`: app hosting, deployments, deployment health, and infrastructure troubleshooting.
+- `railway`: app hosting, deployments, deployment health, and infrastructure troubleshooting.
 - `playwright`: browser automation, end-to-end testing, screenshots, and mobile viewport verification.
 - `telegram_bot_mcp`: Telegram bot and Mini App integration tasks, including bot API checks and publishing workflows.
 - `nuxt_ui`: Nuxt UI component documentation and API verification.
@@ -199,7 +199,7 @@ Always verify component APIs against current documentation.
 
 Use when implementing framework-specific functionality or validating current Nuxt conventions.
 
-### Coolify MCP
+### Railway MCP
 
 Use when:
 
