@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { DropdownMenuItem, EditorToolbarItem } from '@nuxt/ui'
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { mergeAttributes, Node as TiptapNode } from '@tiptap/core'
 import { Details, DetailsContent, DetailsSummary } from '@tiptap/extension-details'
 import FileHandler from '@tiptap/extension-file-handler'
@@ -119,6 +119,7 @@ type ToolbarShouldShowArgs = {
 
 const config = useRuntimeConfig()
 const toast = useAppToast()
+const draftStorageKey = 'telegram-rich-text-editor:draft-html'
 
 const botToken = ref('')
 const chatId = ref('')
@@ -150,6 +151,29 @@ const content = ref(`<h1>Telegram Rich Text Draft</h1>
 <p>Write a post with <strong>bold text</strong>, <em>italic text</em>, <u>underlined text</u>, <s>strikethrough text</s>, <mark>marked text</mark>, <sub>subscript text</sub>, and <sup>superscript text</sup>.</p>
 <p>Add an <a href="https://t.me/">inline URL</a> or inline <code>fixed-width code</code>.</p>
 <blockquote><p>Block quotation started<br>Block quotation continued</p><p data-telegram-author="true">The author</p></blockquote>`)
+
+const loadSavedDraft = () => {
+  if (!import.meta.client) return
+
+  try {
+    const savedDraft = localStorage.getItem(draftStorageKey)
+    if (savedDraft !== null) {
+      content.value = savedDraft
+    }
+  } catch {
+    // Keep the editor usable when browser storage is unavailable.
+  }
+}
+
+const saveDraft = (draft: string) => {
+  if (!import.meta.client) return
+
+  try {
+    localStorage.setItem(draftStorageKey, draft)
+  } catch {
+    // Keep editing uninterrupted if the draft cannot be persisted.
+  }
+}
 
 const publicSiteConfigured = computed(() => {
   const siteUrl = String(config.public.siteUrl || '')
@@ -553,12 +577,15 @@ const onDocumentSelectionChange = () => {
 }
 
 onMounted(() => {
+  loadSavedDraft()
   document.addEventListener('selectionchange', onDocumentSelectionChange)
 })
 
 onUnmounted(() => {
   document.removeEventListener('selectionchange', onDocumentSelectionChange)
 })
+
+watch(content, saveDraft)
 
 const setLink = (editor: unknown) => {
   if (!linkUrl.value.trim()) return

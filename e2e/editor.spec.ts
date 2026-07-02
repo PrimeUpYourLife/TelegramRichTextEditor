@@ -31,6 +31,17 @@ test('editor can prepare a Telegram rich message', async ({ page }) => {
   await expect(page.getByText('Rich message sent', { exact: true }).last()).toBeVisible()
 })
 
+test('editor restores an automatic local draft after reload', async ({ page }) => {
+  await page.goto('/', { waitUntil: 'networkidle' })
+
+  await page.getByTestId('source-tab').click()
+  await page.getByTestId('source-html').fill('<h1>Autosaved draft</h1><p>Reload me later.</p>')
+  await page.reload({ waitUntil: 'networkidle' })
+
+  await expect(page.locator('.telegram-preview h1')).toHaveText('Autosaved draft')
+  await expect(page.locator('.telegram-preview p')).toHaveText('Reload me later.')
+})
+
 test('image block opens an upload target from the add menu', async ({ page }) => {
   await page.route('**/api/uploads/image', async (route) => {
     await route.fulfill({
