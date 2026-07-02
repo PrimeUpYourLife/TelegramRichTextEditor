@@ -93,7 +93,18 @@ test('image block opens an upload target from the add menu', async ({ page }) =>
     buffer: Buffer.from('fake image')
   })
 
-  await expect(page.locator('.ProseMirror img[src="https://example.com/uploads/editor-image.png"]')).toBeVisible()
+  const imageFigure = page.locator('.ProseMirror figure.telegram-image-node')
+  await expect(imageFigure.locator('img[src="https://example.com/uploads/editor-image.png"]')).toBeVisible()
+  await expect(imageFigure.getByLabel('Image caption')).toHaveAttribute('placeholder', 'Add caption')
+  await expect(imageFigure.getByLabel('Image credit')).toHaveAttribute('placeholder', 'Add credit')
+
+  await imageFigure.locator('.telegram-image-media').hover()
+  await imageFigure.getByRole('button', { name: 'Toggle image spoiler' }).click()
+  await imageFigure.getByLabel('Image caption').fill('Photo caption')
+  await imageFigure.getByLabel('Image credit').fill('Photo credit')
+
+  await page.getByTestId('source-tab').click()
+  await expect(page.getByTestId('source-html')).toHaveValue(/<figure><img src="https:\/\/example\.com\/uploads\/editor-image\.png" tg-spoiler ?\/?><figcaption>Photo caption<cite>Photo credit<\/cite><\/figcaption><\/figure>/)
 })
 
 test('details body can contain and highlight rich blocks', async ({ page }) => {

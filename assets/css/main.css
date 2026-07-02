@@ -88,10 +88,33 @@ html {
   text-align: start;
 }
 
+.telegram-preview figure {
+  margin-block: 0.85rem;
+}
+
 .telegram-preview img {
   border-radius: 8px;
   display: block;
   max-width: 100%;
+}
+
+.telegram-preview figcaption {
+  color: var(--ui-text-muted);
+  font-size: 0.9rem;
+  line-height: 1.45;
+  margin-block-start: 0.45rem;
+}
+
+.telegram-preview figcaption cite {
+  color: var(--ui-text-dimmed);
+  display: block;
+  font-size: 0.86em;
+  font-style: normal;
+  margin-block-start: 0.18rem;
+}
+
+.telegram-preview img[tg-spoiler] {
+  filter: blur(12px);
 }
 
 .telegram-preview details {
@@ -206,6 +229,115 @@ html {
 
 .ProseMirror.resize-cursor {
   cursor: col-resize;
+}
+
+.ProseMirror .telegram-image-node {
+  display: block;
+  margin-block: 1rem;
+  outline: none;
+  width: min(100%, 46rem);
+}
+
+.ProseMirror .telegram-image-node.is-selected .telegram-image-media {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ui-primary) 28%, transparent);
+}
+
+.ProseMirror .telegram-image-media {
+  background: #050505;
+  border-radius: 8px;
+  overflow: hidden;
+  position: relative;
+  transition: box-shadow 160ms ease;
+}
+
+.ProseMirror .telegram-image-media img {
+  display: block;
+  max-height: 34rem;
+  max-width: 100%;
+  min-height: 8rem;
+  object-fit: contain;
+  transition: filter 160ms ease;
+  width: 100%;
+}
+
+.ProseMirror .telegram-image-node.has-spoiler .telegram-image-media img {
+  filter: blur(12px);
+}
+
+.ProseMirror .telegram-image-spoiler-toggle {
+  align-items: center;
+  background: color-mix(in srgb, black 72%, transparent);
+  border: 1px solid color-mix(in srgb, white 28%, transparent);
+  border-radius: 7px;
+  color: white;
+  cursor: pointer;
+  display: inline-flex;
+  height: 2rem;
+  justify-content: center;
+  left: 0.55rem;
+  opacity: 0;
+  position: absolute;
+  top: 0.55rem;
+  transition: background-color 160ms ease, border-color 160ms ease, opacity 160ms ease;
+  width: 2rem;
+}
+
+.ProseMirror .telegram-image-media:hover .telegram-image-spoiler-toggle,
+.ProseMirror .telegram-image-spoiler-toggle:focus-visible,
+.ProseMirror .telegram-image-spoiler-toggle.is-active {
+  opacity: 1;
+}
+
+.ProseMirror .telegram-image-spoiler-toggle:hover,
+.ProseMirror .telegram-image-spoiler-toggle:focus-visible,
+.ProseMirror .telegram-image-spoiler-toggle.is-active {
+  background: color-mix(in srgb, var(--ui-primary) 78%, black 22%);
+  border-color: color-mix(in srgb, white 42%, transparent);
+  outline: none;
+}
+
+.ProseMirror .telegram-image-spoiler-toggle .i-lucide-eye-off {
+  display: block;
+  height: 1rem;
+  width: 1rem;
+}
+
+.ProseMirror .telegram-image-caption,
+.ProseMirror .telegram-image-credit {
+  background: transparent;
+  border: 0;
+  color: var(--ui-text);
+  display: block;
+  line-height: 1.45;
+  outline: none;
+  padding: 0.35rem 0.15rem 0;
+  resize: none;
+  width: 100%;
+}
+
+.ProseMirror .telegram-image-caption {
+  font-size: 0.95rem;
+  min-height: 1.85rem;
+}
+
+.ProseMirror .telegram-image-credit {
+  color: var(--ui-text-muted);
+  font-size: 0.85rem;
+  min-height: 1.55rem;
+}
+
+.ProseMirror .telegram-image-caption::placeholder,
+.ProseMirror .telegram-image-credit::placeholder {
+  color: var(--ui-text-dimmed);
+  opacity: 0;
+  transition: opacity 160ms ease;
+}
+
+.ProseMirror .telegram-image-node:hover .telegram-image-caption::placeholder,
+.ProseMirror .telegram-image-node:hover .telegram-image-credit::placeholder,
+.ProseMirror .telegram-image-caption:focus::placeholder,
+.ProseMirror .telegram-image-credit:focus::placeholder {
+  opacity: 1;
 }
 
 .ProseMirror .image-upload-block {

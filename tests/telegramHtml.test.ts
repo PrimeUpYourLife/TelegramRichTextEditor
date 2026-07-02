@@ -59,6 +59,34 @@ describe('prepareTelegramHtml', () => {
     expect(result.html).toContain('valign="bottom"')
   })
 
+  it('keeps image figures with optional captions, credits, and spoilers', () => {
+    const cases = [
+      {
+        input: '<figure><img src="https://telegram.org/example/photo.jpg" tg-spoiler></figure>',
+        expected: '<figure><img src="https://telegram.org/example/photo.jpg" tg-spoiler /></figure>'
+      },
+      {
+        input: '<figure><img src="https://telegram.org/example/photo.jpg"><figcaption>Photo caption</figcaption></figure>',
+        expected: '<figure><img src="https://telegram.org/example/photo.jpg" /><figcaption>Photo caption</figcaption></figure>'
+      },
+      {
+        input: '<figure><img src="https://telegram.org/example/photo.jpg"><figcaption><cite>Photo credit</cite></figcaption></figure>',
+        expected: '<figure><img src="https://telegram.org/example/photo.jpg" /><figcaption><cite>Photo credit</cite></figcaption></figure>'
+      },
+      {
+        input: '<figure><img src="https://telegram.org/example/photo.jpg"><figcaption>Photo caption<cite>Photo credit</cite></figcaption></figure>',
+        expected: '<figure><img src="https://telegram.org/example/photo.jpg" /><figcaption>Photo caption<cite>Photo credit</cite></figcaption></figure>'
+      }
+    ]
+
+    for (const testCase of cases) {
+      const result = prepareTelegramHtml(testCase.input)
+
+      expect(result.errors).toEqual([])
+      expect(result.html).toBe(testCase.expected)
+    }
+  })
+
   it('normalizes Tiptap task lists to Telegram checkbox HTML', () => {
     const input = `<ul data-type="taskList"><li data-type="taskItem" data-checked="true"><label><input type="checkbox" checked="checked"><span></span></label><div><p>Checked checkbox</p></div></li><li data-type="taskItem" data-checked="false"><label><input type="checkbox"><span></span></label><div><p>Unchecked checkbox</p></div></li></ul>`
 

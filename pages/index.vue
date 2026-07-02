@@ -11,6 +11,7 @@ import Superscript from '@tiptap/extension-superscript'
 import { TableKit } from '@tiptap/extension-table'
 import TaskItem from '@tiptap/extension-task-item'
 import TaskList from '@tiptap/extension-task-list'
+import type { Transaction } from '@tiptap/pm/state'
 import { useRuntimeConfig } from '#imports'
 import { prepareTelegramHtml } from '~/utils/telegramHtml'
 import { useAppToast } from '~/utils/toast'
@@ -68,7 +69,7 @@ type EditorCommandChain = {
   setDetails: () => EditorCommandChain
   run: () => boolean
   setCellAttribute: (name: string, value: unknown) => EditorCommandChain
-  setImage: (attrs: { src: string }) => EditorCommandChain
+  setImage: (attrs: { src: string, caption?: string, credit?: string, spoiler?: boolean }) => EditorCommandChain
   setLink: (attrs: { href: string }) => EditorCommandChain
   setMeta: (key: string, value: unknown) => EditorCommandChain
   updateAttributes: (typeOrName: string, attributes: Record<string, unknown>) => EditorCommandChain
@@ -280,6 +281,206 @@ const TelegramParagraph = Paragraph.extend({
   }
 })
 
+type TelegramImageAttrs = {
+  src: string
+  alt?: string | null
+  caption?: string | null
+  credit?: string | null
+  spoiler?: boolean | null
+}
+
+const getTextContent = (element: Element | null) => element?.textContent?.trim() || null
+
+const getFigureCaptionAttrs = (figure: Element) => {
+  const figcaption = figure.querySelector('figcaption')
+  if (!figcaption) return { caption: null, credit: null }
+
+  const cite = figcaption.querySelector('cite')
+  const credit = getTextContent(cite)
+  cite?.remove()
+
+  return {
+    caption: figcaption.textContent?.trim() || null,
+    credit
+  }
+}
+
+const getImageParseAttrs = (element: Element): TelegramImageAttrs | false => {
+  const image = element.matches('img') ? element : element.querySelector('img')
+  if (!image) return false
+
+  const src = image?.getAttribute('src')
+  if (!src) return false
+
+  return {
+    src,
+    alt: image.getAttribute('alt'),
+    spoiler: image.hasAttribute('tg-spoiler'),
+    ...(element.matches('figure') ? getFigureCaptionAttrs(element) : { caption: null, credit: null })
+  }
+}
+
+const updateTelegramImageNode = (
+  editor: { state: { tr: { setNodeMarkup: (pos: number, type: undefined, attrs: Record<string, unknown>) => Transaction } }, view: { dispatch: (tr: Transaction) => void } },
+  getPos: (() => number | undefined) | boolean,
+  attrs: Record<string, unknown>
+) => {
+  if (typeof getPos !== 'function') return
+
+  const pos = getPos()
+  if (typeof pos !== 'number') return
+
+  editor.view.dispatch(editor.state.tr.setNodeMarkup(pos, undefined, attrs))
+}
+
+const TelegramImage = TiptapNode.create({
+  name: 'image',
+  group: 'block',
+  atom: true,
+  selectable: true,
+  draggable: true,
+
+  addAttributes() {
+    return {
+      src: { default: null },
+      alt: { default: null },
+      caption: { default: null },
+      credit: { default: null },
+      spoiler: { default: false }
+    }
+  },
+
+  parseHTML() {
+    return [
+      {
+        tag: 'figure',
+        getAttrs: getImageParseAttrs
+      },
+      {
+        tag: 'img[src]',
+        getAttrs: getImageParseAttrs
+      }
+    ]
+  },
+
+  renderHTML({ node }) {
+    const attrs = node.attrs as TelegramImageAttrs
+    const imageAttrs = {
+      src: attrs.src,
+      ...(attrs.alt ? { alt: attrs.alt } : {}),
+      ...(attrs.spoiler ? { 'tg-spoiler': '' } : {})
+    }
+
+    const caption = attrs.caption?.trim()
+    const credit = attrs.credit?.trim()
+    const children: unknown[] = ['figure', ['img', imageAttrs]]
+
+    if (caption || credit) {
+      children.push([
+        'figcaption',
+        ...(caption ? [caption] : []),
+        ...(credit ? [['cite', credit]] : [])
+      ])
+    }
+
+    return children as ['figure', ...unknown[]]
+  },
+
+  addCommands() {
+    return {
+      setImage: attrs => ({ commands }) => {
+        return commands.insertContent({
+          type: this.name,
+          attrs: {
+            caption: null,
+            credit: null,
+            spoiler: false,
+            ...attrs
+          }
+        })
+      }
+    }
+  },
+
+  addNodeView() {
+    return ({ editor, node, getPos }) => {
+      const figure = document.createElement('figure')
+      const mediaWrap = document.createElement('div')
+      const image = document.createElement('img')
+      const spoilerButton = document.createElement('button')
+      const spoilerIcon = document.createElement('span')
+      const captionInput = document.createElement('textarea')
+      const creditInput = document.createElement('input')
+
+      figure.className = 'telegram-image-node'
+      figure.contentEditable = 'false'
+      mediaWrap.className = 'telegram-image-media'
+      spoilerButton.type = 'button'
+      spoilerButton.className = 'telegram-image-spoiler-toggle'
+      spoilerButton.setAttribute('aria-label', 'Toggle image spoiler')
+      spoilerIcon.className = 'i-lucide-eye-off'
+      spoilerButton.append(spoilerIcon)
+
+      captionInput.className = 'telegram-image-caption'
+      captionInput.placeholder = 'Add caption'
+      captionInput.rows = 1
+      captionInput.setAttribute('aria-label', 'Image caption')
+
+      creditInput.className = 'telegram-image-credit'
+      creditInput.placeholder = 'Add credit'
+      creditInput.setAttribute('aria-label', 'Image credit')
+
+      mediaWrap.append(image, spoilerButton)
+      figure.append(mediaWrap, captionInput, creditInput)
+
+      const sync = () => {
+        const attrs = node.attrs as TelegramImageAttrs
+        image.src = attrs.src || ''
+        image.alt = attrs.alt || ''
+        captionInput.value = attrs.caption || ''
+        creditInput.value = attrs.credit || ''
+        figure.classList.toggle('has-spoiler', Boolean(attrs.spoiler))
+        spoilerButton.classList.toggle('is-active', Boolean(attrs.spoiler))
+        spoilerButton.setAttribute('aria-pressed', attrs.spoiler ? 'true' : 'false')
+      }
+
+      const updateAttrs = (attrs: Partial<TelegramImageAttrs>) => {
+        updateTelegramImageNode(editor, getPos, {
+          ...node.attrs,
+          ...attrs
+        })
+      }
+
+      spoilerButton.addEventListener('click', (event) => {
+        event.preventDefault()
+        updateAttrs({ spoiler: !node.attrs.spoiler })
+      })
+
+      captionInput.addEventListener('input', () => {
+        updateAttrs({ caption: captionInput.value.trim() || null })
+      })
+
+      creditInput.addEventListener('input', () => {
+        updateAttrs({ credit: creditInput.value.trim() || null })
+      })
+
+      sync()
+
+      return {
+        dom: figure,
+        update: (updatedNode) => {
+          if (updatedNode.type.name !== this.name) return false
+          node = updatedNode
+          sync()
+          return true
+        },
+        selectNode: () => figure.classList.add('is-selected'),
+        deselectNode: () => figure.classList.remove('is-selected')
+      }
+    }
+  }
+})
+
 const ImageUploadBlock = TiptapNode.create({
   name: 'imageUploadBlock',
   group: 'block',
@@ -350,6 +551,7 @@ const TelegramDetailsContent = DetailsContent.extend({
 
 const editorExtensions = [
   TelegramParagraph,
+  TelegramImage,
   ImageUploadBlock,
   Highlight.configure({ multicolor: false }),
   Subscript,
@@ -446,10 +648,11 @@ const escapeRegExp = (value: string) => {
 
 const replaceImageUploadBlock = (id: string, url: string) => {
   const blockPattern = new RegExp(`<div\\b(?=[^>]*\\bdata-image-upload-id=["']${escapeRegExp(id)}["'])[^>]*>[\\s\\S]*?<\\/div>`, 'i')
-  const nextContent = content.value.replace(blockPattern, `<img src="${escapeAttribute(url)}">`)
+  const imageFigure = `<figure><img src="${escapeAttribute(url)}"></figure>`
+  const nextContent = content.value.replace(blockPattern, imageFigure)
 
   if (nextContent === content.value) {
-    content.value = `${content.value}<img src="${escapeAttribute(url)}">`
+    content.value = `${content.value}${imageFigure}`
   } else {
     content.value = nextContent
   }
@@ -1045,7 +1248,10 @@ const replaceSelectedImage = (editor: unknown) => {
     return
   }
 
-  chain.deleteRange({ from: range.from, to: range.to }).setImage({ src: imageUrl.value }).run()
+  chain.deleteRange({ from: range.from, to: range.to }).setImage({
+    ...range.node.attrs,
+    src: imageUrl.value
+  } as { src: string, caption?: string, credit?: string, spoiler?: boolean }).run()
 }
 
 const deleteSelectedImage = (editor: unknown) => {
