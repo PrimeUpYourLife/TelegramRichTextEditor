@@ -433,6 +433,16 @@ const TelegramImage = TiptapNode.create({
       mediaWrap.append(image, spoilerButton)
       figure.append(mediaWrap, captionInput, creditInput)
 
+      const isImageControlEvent = (event: Event) => {
+        const target = event.target
+        return target instanceof Node && (
+          target === captionInput
+          || target === creditInput
+          || target === spoilerButton
+          || spoilerButton.contains(target)
+        )
+      }
+
       const sync = () => {
         const attrs = node.attrs as TelegramImageAttrs
         image.src = attrs.src || ''
@@ -468,6 +478,8 @@ const TelegramImage = TiptapNode.create({
 
       return {
         dom: figure,
+        ignoreMutation: () => true,
+        stopEvent: isImageControlEvent,
         update: (updatedNode) => {
           if (updatedNode.type.name !== this.name) return false
           node = updatedNode

@@ -100,8 +100,12 @@ test('image block opens an upload target from the add menu', async ({ page }) =>
 
   await imageFigure.locator('.telegram-image-media').hover()
   await imageFigure.getByRole('button', { name: 'Toggle image spoiler' }).click()
-  await imageFigure.getByLabel('Image caption').fill('Photo caption')
-  await imageFigure.getByLabel('Image credit').fill('Photo credit')
+  await imageFigure.getByLabel('Image caption').click()
+  await page.keyboard.type('Photo caption')
+  await expect(imageFigure.locator('img[src="https://example.com/uploads/editor-image.png"]')).toBeVisible()
+  await imageFigure.getByLabel('Image credit').click()
+  await page.keyboard.type('Photo credit')
+  await expect(imageFigure.locator('img[src="https://example.com/uploads/editor-image.png"]')).toBeVisible()
 
   await page.getByTestId('source-tab').click()
   await expect(page.getByTestId('source-html')).toHaveValue(/<figure><img src="https:\/\/example\.com\/uploads\/editor-image\.png" tg-spoiler ?\/?><figcaption>Photo caption<cite>Photo credit<\/cite><\/figcaption><\/figure>/)
