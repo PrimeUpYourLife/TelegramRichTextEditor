@@ -163,13 +163,19 @@ html {
   text-align: center;
   text-decoration: none;
   transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease;
+  width: 100%;
 }
 
 .telegram-keyboard-button:hover,
-.telegram-keyboard-button:focus-visible {
+.telegram-keyboard-button:focus-visible,
+.telegram-keyboard-button.is-selected {
   background: var(--ui-bg-accented);
   border-color: var(--ui-border-accented);
   outline: none;
+}
+
+.telegram-keyboard-button.is-selected {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ui-primary) 32%, transparent);
 }
 
 .telegram-keyboard-button.is-primary {
@@ -188,6 +194,76 @@ html {
   background: color-mix(in srgb, var(--ui-error) 14%, var(--ui-bg));
   border-color: color-mix(in srgb, var(--ui-error) 36%, var(--ui-border));
   color: var(--ui-error);
+}
+
+.telegram-keyboard-add-button,
+.telegram-keyboard-add-row {
+  align-items: center;
+  background: color-mix(in srgb, var(--ui-bg-elevated) 70%, transparent);
+  border: 1px dashed var(--ui-border-accented);
+  border-radius: 6px;
+  color: var(--ui-text-muted);
+  display: inline-flex;
+  font-size: 0.84rem;
+  font-weight: 650;
+  justify-content: center;
+  line-height: 1;
+  min-height: 2rem;
+  padding: 0.42rem 0.55rem;
+  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease;
+}
+
+.telegram-keyboard-add-button {
+  width: 2.25rem;
+}
+
+.telegram-keyboard-add-row {
+  gap: 0.35rem;
+  justify-self: start;
+}
+
+.telegram-keyboard-add-button:hover,
+.telegram-keyboard-add-button:focus-visible,
+.telegram-keyboard-add-row:hover,
+.telegram-keyboard-add-row:focus-visible {
+  background: var(--ui-bg-accented);
+  border-color: var(--ui-primary);
+  color: var(--ui-primary);
+  outline: none;
+}
+
+.inline-button-style-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.inline-button-style-option {
+  align-items: center;
+  background: transparent;
+  border: 1px solid var(--ui-border-muted);
+  border-radius: 6px;
+  color: var(--ui-text-muted);
+  display: inline-flex;
+  font-size: 0.86rem;
+  font-weight: 650;
+  justify-content: center;
+  min-height: 2rem;
+  padding: 0.35rem 0.65rem;
+  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease;
+}
+
+.inline-button-style-option:hover,
+.inline-button-style-option:focus-visible,
+.inline-button-style-option.is-selected {
+  background: var(--ui-bg-accented);
+  border-color: var(--ui-border-accented);
+  color: var(--ui-text);
+  outline: none;
+}
+
+.inline-button-style-option.is-selected {
+  box-shadow: inset 0 0 0 1px var(--ui-border-accented);
 }
 
 .telegram-preview details[open] > :not(summary) {

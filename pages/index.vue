@@ -131,6 +131,12 @@ type InlineButtonRowDraft = {
   buttons: InlineButtonDraft[]
 }
 
+type SelectedInlineButton = {
+  rowIndex: number
+  buttonIndex: number
+  button: InlineButtonDraft
+}
+
 type ToolbarShouldShowArgs = {
   editor: unknown
   view: { hasFocus: () => boolean }
@@ -167,9 +173,10 @@ const activeEditor = ref<unknown>(null)
 const selectionContextVersion = ref(0)
 const imageUploadBlocks = ref<Record<string, ImageUploadBlockState>>({})
 const inlineButtonRows = ref<InlineButtonRowDraft[]>([])
+const selectedInlineButtonId = ref<string | null>(null)
 
-const buttonStyleOptions = [
-  { label: 'App default', value: 'default' },
+const buttonStyleOptions: Array<{ label: string, value: InlineButtonDraft['style'] }> = [
+  { label: 'Plain', value: 'default' },
   ...telegramButtonStyles.map(style => ({
     label: `${style.charAt(0).toUpperCase()}${style.slice(1)}`,
     value: style
@@ -226,12 +233,22 @@ const inlineKeyboardIssue = computed(() => {
     return error instanceof Error ? error.message : 'The message buttons are invalid.'
   }
 })
-const inlineKeyboardPreview = computed(() => {
-  try {
-    return buildInlineKeyboardMarkup(inlineKeyboardRows.value)
-  } catch {
-    return undefined
+const selectedInlineButton = computed<SelectedInlineButton | null>(() => {
+  for (const [rowIndex, row] of inlineButtonRows.value.entries()) {
+    const buttonIndex = row.buttons.findIndex(button => button.id === selectedInlineButtonId.value)
+    if (buttonIndex !== -1) {
+      const button = row.buttons[buttonIndex]
+      if (!button) continue
+
+      return {
+        rowIndex,
+        buttonIndex,
+        button
+      }
+    }
   }
+
+  return null
 })
 const sourceHtml = computed({
   get: () => telegramHtml.value.html,
@@ -1504,35 +1521,97 @@ const createInlineButtonDraft = (): InlineButtonDraft => ({
 })
 
 const addInlineButtonRow = () => {
+  const button = createInlineButtonDraft()
+
   inlineButtonRows.value = [
     ...inlineButtonRows.value,
     {
       id: createInlineButtonId(),
-      buttons: [createInlineButtonDraft()]
+      buttons: [button]
     }
   ]
+
+  selectedInlineButtonId.value = button.id
 }
 
 const addInlineButtonToRow = (rowIndex: number) => {
   const row = inlineButtonRows.value[rowIndex]
   if (!row || row.buttons.length >= 8) return
 
-  row.buttons.push(createInlineButtonDraft())
+  const button = createInlineButtonDraft()
+  row.buttons.push(button)
+  selectedInlineButtonId.value = button.id
 }
 
 const removeInlineButtonRow = (rowIndex: number) => {
+  const row = inlineButtonRows.value[rowIndex]
+  const removedSelectedButton = row?.buttons.some(button => button.id === selectedInlineButtonId.value)
   inlineButtonRows.value.splice(rowIndex, 1)
+
+  if (removedSelectedButton) {
+    selectedInlineButtonId.value = null
+  }
 }
 
 const removeInlineButton = (rowIndex: number, buttonIndex: number) => {
   const row = inlineButtonRows.value[rowIndex]
   if (!row) return
 
-  row.buttons.splice(buttonIndex, 1)
+  const [removedButton] = row.buttons.splice(buttonIndex, 1)
+
+  if (removedButton?.id === selectedInlineButtonId.value) {
+    selectedInlineButtonId.value = null
+  }
 
   if (!row.buttons.length) {
     removeInlineButtonRow(rowIndex)
   }
+}
+
+const removeSelectedInlineButton = () => {
+  const selected = selectedInlineButton.value
+  if (!selected) return
+
+  removeInlineButton(selected.rowIndex, selected.buttonIndex)
+}
+
+const selectInlineButton = (button: InlineButtonDraft) => {
+  selectedInlineButtonId.value = button.id
+}
+
+const getInlineButtonLabel = (button: InlineButtonDraft, buttonIndex: number) => {
+  return button.label.trim() || `Button ${buttonIndex + 1}`
+}
+
+const setSelectedInlineButtonStyle = (style: InlineButtonDraft['style']) => {
+  const selected = selectedInlineButton.value
+  if (!selected) return
+
+  selected.button.style = style
+}
+
+const isSelectedInlineButton = (button: InlineButtonDraft) => {
+  return button.id === selectedInlineButtonId.value
+}
+
+const closeInlineButtonEditor = () => {
+  selectedInlineButtonId.value = null
+}
+
+const getInlineButtonStyleClass = (button: InlineButtonDraft) => {
+  return button.style === 'default' ? undefined : `is-${button.style}`
+}
+
+const setInlineButtonLabel = (button: InlineButtonDraft, value: string) => {
+  button.label = value
+}
+
+const setInlineButtonUrl = (button: InlineButtonDraft, value: string) => {
+  button.url = value
+}
+
+const setInlineButtonEmoji = (button: InlineButtonDraft, value: string) => {
+  button.icon_custom_emoji_id = value
 }
 
 const sendMessage = async () => {
@@ -1853,140 +1932,6 @@ const escapeAttribute = (value: string) => {
           Pasted images preview locally. Sending image blocks needs <code>NUXT_PUBLIC_SITE_URL</code> to be a public HTTPS URL.
         </div>
 
-        <div class="rounded-lg border border-muted bg-default p-3">
-          <div class="mb-3 flex items-center justify-between gap-2">
-            <h2 class="text-sm font-semibold text-highlighted">
-              Message buttons
-            </h2>
-            <UButton
-              data-testid="add-button-row"
-              icon="i-lucide-rows-3"
-              size="sm"
-              variant="soft"
-              @click="addInlineButtonRow"
-            >
-              Add row
-            </UButton>
-          </div>
-
-          <div v-if="inlineButtonRows.length" class="space-y-4">
-            <div
-              v-for="(row, rowIndex) in inlineButtonRows"
-              :key="row.id"
-              class="border-t border-muted pt-3 first:border-t-0 first:pt-0"
-            >
-              <div class="mb-3 flex items-center justify-between gap-2">
-                <div class="flex items-center gap-2">
-                  <span class="text-sm font-medium text-default">Row {{ rowIndex + 1 }}</span>
-                  <UBadge color="neutral" variant="soft">
-                    {{ row.buttons.length }}/8
-                  </UBadge>
-                </div>
-
-                <div class="flex items-center gap-1">
-                  <UTooltip text="Add button">
-                    <UButton
-                      :data-testid="`add-button-to-row-${rowIndex}`"
-                      icon="i-lucide-plus"
-                      color="neutral"
-                      variant="ghost"
-                      size="sm"
-                      :disabled="row.buttons.length >= 8"
-                      @click="addInlineButtonToRow(rowIndex)"
-                    />
-                  </UTooltip>
-                  <UTooltip text="Remove row">
-                    <UButton
-                      :data-testid="`remove-button-row-${rowIndex}`"
-                      icon="i-lucide-trash"
-                      color="error"
-                      variant="ghost"
-                      size="sm"
-                      @click="removeInlineButtonRow(rowIndex)"
-                    />
-                  </UTooltip>
-                </div>
-              </div>
-
-              <div class="space-y-3">
-                <div
-                  v-for="(button, buttonIndex) in row.buttons"
-                  :key="button.id"
-                  class="grid gap-2 border-t border-muted/70 pt-3 first:border-t-0 first:pt-0"
-                >
-                  <div class="flex items-start gap-2">
-                    <UFormField label="Label" class="min-w-0 flex-1">
-                      <UInput
-                        v-model="button.label"
-                        :data-testid="`inline-button-label-${rowIndex}-${buttonIndex}`"
-                        size="sm"
-                        icon="i-lucide-type"
-                        placeholder="Read more"
-                      />
-                    </UFormField>
-                    <UTooltip text="Remove button">
-                      <UButton
-                        :data-testid="`remove-inline-button-${rowIndex}-${buttonIndex}`"
-                        icon="i-lucide-x"
-                        color="neutral"
-                        variant="ghost"
-                        size="sm"
-                        class="mt-6"
-                        @click="removeInlineButton(rowIndex, buttonIndex)"
-                      />
-                    </UTooltip>
-                  </div>
-
-                  <UFormField label="URL">
-                    <UInput
-                      v-model="button.url"
-                      :data-testid="`inline-button-url-${rowIndex}-${buttonIndex}`"
-                      size="sm"
-                      icon="i-lucide-link"
-                      placeholder="https://example.com"
-                    />
-                  </UFormField>
-
-                  <div class="grid gap-2 sm:grid-cols-[minmax(0,1fr)_8.5rem]">
-                    <UFormField label="Emoji ID" hint="Optional">
-                      <UInput
-                        v-model="button.icon_custom_emoji_id"
-                        :data-testid="`inline-button-emoji-${rowIndex}-${buttonIndex}`"
-                        size="sm"
-                        icon="i-lucide-smile"
-                        placeholder="5368324170671202286"
-                      />
-                    </UFormField>
-
-                    <UFormField label="Style" hint="Optional">
-                      <USelect
-                        v-model="button.style"
-                        :data-testid="`inline-button-style-${rowIndex}-${buttonIndex}`"
-                        :items="buttonStyleOptions"
-                        value-key="value"
-                        size="sm"
-                      />
-                    </UFormField>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div v-else class="rounded-md border border-dashed border-muted p-3 text-sm text-muted">
-            No message buttons configured.
-          </div>
-
-          <UAlert
-            v-if="inlineKeyboardIssue"
-            class="mt-3"
-            color="error"
-            variant="soft"
-            icon="i-lucide-circle-alert"
-            :title="inlineKeyboardIssue"
-          />
-        </div>
-
         <div class="rounded-lg border border-muted bg-default">
           <div class="flex items-center justify-between border-b border-muted p-2">
             <div class="flex gap-1">
@@ -2024,28 +1969,142 @@ const escapeAttribute = (value: string) => {
             <!-- eslint-disable-next-line vue/no-v-html -- sanitized by prepareTelegramHtml before rendering -->
             <div class="telegram-preview" v-html="telegramHtml.html" />
             <div
-              v-if="inlineKeyboardPreview"
               data-testid="inline-keyboard-preview"
               class="telegram-keyboard-preview telegram-preview-keyboard"
             >
               <div
-                v-for="(row, rowIndex) in inlineKeyboardPreview.inline_keyboard"
-                :key="rowIndex"
+                v-for="(row, rowIndex) in inlineButtonRows"
+                :key="row.id"
                 class="telegram-keyboard-row"
+                :style="{ gridTemplateColumns: `repeat(${row.buttons.length}, minmax(0, 1fr)) ${row.buttons.length < 8 ? 'auto' : ''}` }"
               >
-                <a
-                  v-for="button in row"
-                  :key="`${button.text}-${button.url}`"
-                  :href="button.url"
-                  target="_blank"
-                  rel="noopener noreferrer"
+                <button
+                  v-for="(button, buttonIndex) in row.buttons"
+                  :key="button.id"
+                  :data-testid="`inline-keyboard-button-${rowIndex}-${buttonIndex}`"
+                  type="button"
                   class="telegram-keyboard-button"
-                  :class="button.style ? `is-${button.style}` : undefined"
+                  :class="[getInlineButtonStyleClass(button), { 'is-selected': isSelectedInlineButton(button) }]"
+                  @click="selectInlineButton(button)"
                 >
-                  {{ button.text }}
-                </a>
+                  {{ getInlineButtonLabel(button, buttonIndex) }}
+                </button>
+                <UTooltip
+                  v-if="row.buttons.length < 8"
+                  text="Add button"
+                >
+                  <button
+                    :data-testid="`add-button-to-row-${rowIndex}`"
+                    type="button"
+                    class="telegram-keyboard-add-button"
+                    @click="addInlineButtonToRow(rowIndex)"
+                  >
+                    <UIcon name="i-lucide-plus" class="size-4" />
+                  </button>
+                </UTooltip>
+              </div>
+
+              <button
+                data-testid="add-button-row"
+                type="button"
+                class="telegram-keyboard-add-row"
+                @click="addInlineButtonRow"
+              >
+                <UIcon name="i-lucide-plus" class="size-4" />
+                <span>Button row</span>
+              </button>
+            </div>
+
+            <div
+              v-if="selectedInlineButton"
+              data-testid="inline-button-editor"
+              class="mt-4 rounded-lg border border-primary/60 bg-elevated/45 p-4"
+            >
+              <div class="mb-4 flex items-start justify-between gap-3">
+                <h2 class="text-base font-semibold text-highlighted">
+                  Edit button
+                </h2>
+                <div class="flex items-center gap-1">
+                  <UButton
+                    data-testid="remove-selected-inline-button"
+                    icon="i-lucide-trash-2"
+                    color="error"
+                    variant="soft"
+                    size="sm"
+                    @click="removeSelectedInlineButton"
+                  >
+                    Delete
+                  </UButton>
+                  <UTooltip text="Close">
+                    <UButton
+                      data-testid="close-inline-button-editor"
+                      icon="i-lucide-x"
+                      color="neutral"
+                      variant="ghost"
+                      size="sm"
+                      @click="closeInlineButtonEditor"
+                    />
+                  </UTooltip>
+                </div>
+              </div>
+
+              <div class="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto]">
+                <UFormField label="Label">
+                  <UInput
+                    :model-value="selectedInlineButton.button.label"
+                    :data-testid="`inline-button-label-${selectedInlineButton.rowIndex}-${selectedInlineButton.buttonIndex}`"
+                    icon="i-lucide-type"
+                    placeholder="Read more"
+                    @update:model-value="setInlineButtonLabel(selectedInlineButton.button, String($event))"
+                  />
+                </UFormField>
+
+                <UFormField label="Style">
+                  <div class="inline-button-style-picker">
+                    <button
+                      v-for="option in buttonStyleOptions"
+                      :key="option.value"
+                      :data-testid="`inline-button-style-${option.value}-${selectedInlineButton.rowIndex}-${selectedInlineButton.buttonIndex}`"
+                      type="button"
+                      class="inline-button-style-option"
+                      :class="{ 'is-selected': selectedInlineButton.button.style === option.value }"
+                      @click="setSelectedInlineButtonStyle(option.value)"
+                    >
+                      {{ option.label }}
+                    </button>
+                  </div>
+                </UFormField>
+
+                <UFormField label="URL" class="sm:col-span-2">
+                  <UInput
+                    :model-value="selectedInlineButton.button.url"
+                    :data-testid="`inline-button-url-${selectedInlineButton.rowIndex}-${selectedInlineButton.buttonIndex}`"
+                    icon="i-lucide-link"
+                    placeholder="https://example.com"
+                    @update:model-value="setInlineButtonUrl(selectedInlineButton.button, String($event))"
+                  />
+                </UFormField>
+
+                <UFormField label="Emoji ID" hint="Optional" class="sm:col-span-2">
+                  <UInput
+                    :model-value="selectedInlineButton.button.icon_custom_emoji_id"
+                    :data-testid="`inline-button-emoji-${selectedInlineButton.rowIndex}-${selectedInlineButton.buttonIndex}`"
+                    icon="i-lucide-smile"
+                    placeholder="5368324170671202286"
+                    @update:model-value="setInlineButtonEmoji(selectedInlineButton.button, String($event))"
+                  />
+                </UFormField>
               </div>
             </div>
+
+            <UAlert
+              v-if="inlineKeyboardIssue"
+              class="mt-3"
+              color="error"
+              variant="soft"
+              icon="i-lucide-circle-alert"
+              :title="inlineKeyboardIssue"
+            />
           </div>
           <div v-else class="p-3">
             <textarea
