@@ -13,6 +13,12 @@ import TaskItem from '@tiptap/extension-task-item'
 import TaskList from '@tiptap/extension-task-list'
 import type { Transaction } from '@tiptap/pm/state'
 import { useRuntimeConfig } from '#imports'
+import {
+  buildInlineKeyboardMarkup,
+  telegramButtonStyles,
+  type TelegramButtonStyle,
+  type TelegramInlineButtonRowsInput
+} from '~/utils/telegramApi'
 import { prepareTelegramHtml } from '~/utils/telegramHtml'
 import { useAppToast } from '~/utils/toast'
 import { isPublicHttpsUrl } from '~/utils/uploads'
@@ -112,6 +118,19 @@ type ImageUploadBlockState = {
   uploading: boolean
 }
 
+type InlineButtonDraft = {
+  id: string
+  label: string
+  url: string
+  icon_custom_emoji_id: string
+  style: '' | TelegramButtonStyle
+}
+
+type InlineButtonRowDraft = {
+  id: string
+  buttons: InlineButtonDraft[]
+}
+
 type ToolbarShouldShowArgs = {
   editor: unknown
   view: { hasFocus: () => boolean }
@@ -147,6 +166,15 @@ const selectedEditorNode = ref<EditorNodeChange | null>(null)
 const activeEditor = ref<unknown>(null)
 const selectionContextVersion = ref(0)
 const imageUploadBlocks = ref<Record<string, ImageUploadBlockState>>({})
+const inlineButtonRows = ref<InlineButtonRowDraft[]>([])
+
+const buttonStyleOptions = [
+  { label: 'Default', value: '' },
+  ...telegramButtonStyles.map(style => ({
+    label: `${style.charAt(0).toUpperCase()}${style.slice(1)}`,
+    value: style
+  }))
+]
 
 const content = ref(`<h1>Telegram Rich Text Draft</h1>
 <p>Write a post with <strong>bold text</strong>, <em>italic text</em>, <u>underlined text</u>, <s>strikethrough text</s>, <mark>marked text</mark>, <sub>subscript text</sub>, and <sup>superscript text</sup>.</p>
@@ -182,6 +210,29 @@ const publicSiteConfigured = computed(() => {
 })
 
 const telegramHtml = computed(() => prepareTelegramHtml(content.value, true))
+const inlineKeyboardRows = computed<TelegramInlineButtonRowsInput>(() => {
+  return inlineButtonRows.value.map(row => row.buttons.map(button => ({
+    label: button.label,
+    url: button.url,
+    icon_custom_emoji_id: button.icon_custom_emoji_id,
+    style: button.style
+  })))
+})
+const inlineKeyboardIssue = computed(() => {
+  try {
+    buildInlineKeyboardMarkup(inlineKeyboardRows.value)
+    return ''
+  } catch (error) {
+    return error instanceof Error ? error.message : 'The message buttons are invalid.'
+  }
+})
+const inlineKeyboardPreview = computed(() => {
+  try {
+    return buildInlineKeyboardMarkup(inlineKeyboardRows.value)
+  } catch {
+    return undefined
+  }
+})
 const sourceHtml = computed({
   get: () => telegramHtml.value.html,
   set: (value: string) => {
@@ -189,7 +240,7 @@ const sourceHtml = computed({
   }
 })
 const canSend = computed(() => {
-  return Boolean(botToken.value && chatId.value && telegramHtml.value.html && telegramHtml.value.errors.length === 0 && !isSending.value)
+  return Boolean(botToken.value && chatId.value && telegramHtml.value.html && telegramHtml.value.errors.length === 0 && !inlineKeyboardIssue.value && !isSending.value)
 })
 
 const uploadImage = async (file: File) => {
@@ -1440,12 +1491,66 @@ const getTableToolbarItems = (editor: unknown): EditorToolbarItem[][] => [[
   }
 ]]
 
+const createInlineButtonId = () => {
+  return import.meta.client && 'randomUUID' in crypto ? crypto.randomUUID() : Math.random().toString(36).slice(2)
+}
+
+const createInlineButtonDraft = (): InlineButtonDraft => ({
+  id: createInlineButtonId(),
+  label: '',
+  url: 'https://',
+  icon_custom_emoji_id: '',
+  style: ''
+})
+
+const addInlineButtonRow = () => {
+  inlineButtonRows.value = [
+    ...inlineButtonRows.value,
+    {
+      id: createInlineButtonId(),
+      buttons: [createInlineButtonDraft()]
+    }
+  ]
+}
+
+const addInlineButtonToRow = (rowIndex: number) => {
+  const row = inlineButtonRows.value[rowIndex]
+  if (!row || row.buttons.length >= 8) return
+
+  row.buttons.push(createInlineButtonDraft())
+}
+
+const removeInlineButtonRow = (rowIndex: number) => {
+  inlineButtonRows.value.splice(rowIndex, 1)
+}
+
+const removeInlineButton = (rowIndex: number, buttonIndex: number) => {
+  const row = inlineButtonRows.value[rowIndex]
+  if (!row) return
+
+  row.buttons.splice(buttonIndex, 1)
+
+  if (!row.buttons.length) {
+    removeInlineButtonRow(rowIndex)
+  }
+}
+
 const sendMessage = async () => {
   const result = telegramHtml.value
   if (result.errors.length) {
     toast.add({
       title: 'Cannot send yet',
       description: result.errors[0],
+      icon: 'i-lucide-circle-alert',
+      color: 'error'
+    })
+    return
+  }
+
+  if (inlineKeyboardIssue.value) {
+    toast.add({
+      title: 'Cannot send yet',
+      description: inlineKeyboardIssue.value,
       icon: 'i-lucide-circle-alert',
       color: 'error'
     })
@@ -1460,6 +1565,7 @@ const sendMessage = async () => {
         botToken: botToken.value,
         chatId: chatId.value,
         html: result.html,
+        buttons: inlineKeyboardRows.value,
         options: {
           disableNotification: disableNotification.value,
           protectContent: protectContent.value,
@@ -1745,6 +1851,162 @@ const escapeAttribute = (value: string) => {
           class="rounded-lg border border-warning/30 bg-warning/10 p-3 text-sm text-warning"
         >
           Pasted images preview locally. Sending image blocks needs <code>NUXT_PUBLIC_SITE_URL</code> to be a public HTTPS URL.
+        </div>
+
+        <div class="rounded-lg border border-muted bg-default p-3">
+          <div class="mb-3 flex items-center justify-between gap-2">
+            <h2 class="text-sm font-semibold text-highlighted">
+              Message buttons
+            </h2>
+            <UButton
+              data-testid="add-button-row"
+              icon="i-lucide-rows-3"
+              size="sm"
+              variant="soft"
+              @click="addInlineButtonRow"
+            >
+              Add row
+            </UButton>
+          </div>
+
+          <div v-if="inlineButtonRows.length" class="space-y-4">
+            <div
+              v-for="(row, rowIndex) in inlineButtonRows"
+              :key="row.id"
+              class="border-t border-muted pt-3 first:border-t-0 first:pt-0"
+            >
+              <div class="mb-3 flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2">
+                  <span class="text-sm font-medium text-default">Row {{ rowIndex + 1 }}</span>
+                  <UBadge color="neutral" variant="soft">
+                    {{ row.buttons.length }}/8
+                  </UBadge>
+                </div>
+
+                <div class="flex items-center gap-1">
+                  <UTooltip text="Add button">
+                    <UButton
+                      :data-testid="`add-button-to-row-${rowIndex}`"
+                      icon="i-lucide-plus"
+                      color="neutral"
+                      variant="ghost"
+                      size="sm"
+                      :disabled="row.buttons.length >= 8"
+                      @click="addInlineButtonToRow(rowIndex)"
+                    />
+                  </UTooltip>
+                  <UTooltip text="Remove row">
+                    <UButton
+                      :data-testid="`remove-button-row-${rowIndex}`"
+                      icon="i-lucide-trash"
+                      color="error"
+                      variant="ghost"
+                      size="sm"
+                      @click="removeInlineButtonRow(rowIndex)"
+                    />
+                  </UTooltip>
+                </div>
+              </div>
+
+              <div class="space-y-3">
+                <div
+                  v-for="(button, buttonIndex) in row.buttons"
+                  :key="button.id"
+                  class="grid gap-2 border-t border-muted/70 pt-3 first:border-t-0 first:pt-0"
+                >
+                  <div class="flex items-start gap-2">
+                    <UFormField label="Label" class="min-w-0 flex-1">
+                      <UInput
+                        v-model="button.label"
+                        :data-testid="`inline-button-label-${rowIndex}-${buttonIndex}`"
+                        size="sm"
+                        icon="i-lucide-type"
+                        placeholder="Read more"
+                      />
+                    </UFormField>
+                    <UTooltip text="Remove button">
+                      <UButton
+                        :data-testid="`remove-inline-button-${rowIndex}-${buttonIndex}`"
+                        icon="i-lucide-x"
+                        color="neutral"
+                        variant="ghost"
+                        size="sm"
+                        class="mt-6"
+                        @click="removeInlineButton(rowIndex, buttonIndex)"
+                      />
+                    </UTooltip>
+                  </div>
+
+                  <UFormField label="URL">
+                    <UInput
+                      v-model="button.url"
+                      :data-testid="`inline-button-url-${rowIndex}-${buttonIndex}`"
+                      size="sm"
+                      icon="i-lucide-link"
+                      placeholder="https://example.com"
+                    />
+                  </UFormField>
+
+                  <div class="grid gap-2 sm:grid-cols-[minmax(0,1fr)_8.5rem]">
+                    <UFormField label="Emoji ID" hint="Optional">
+                      <UInput
+                        v-model="button.icon_custom_emoji_id"
+                        :data-testid="`inline-button-emoji-${rowIndex}-${buttonIndex}`"
+                        size="sm"
+                        icon="i-lucide-smile"
+                        placeholder="5368324170671202286"
+                      />
+                    </UFormField>
+
+                    <UFormField label="Style" hint="Optional">
+                      <USelect
+                        v-model="button.style"
+                        :items="buttonStyleOptions"
+                        size="sm"
+                      />
+                    </UFormField>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div v-else class="rounded-md border border-dashed border-muted p-3 text-sm text-muted">
+            No message buttons configured.
+          </div>
+
+          <div
+            v-if="inlineKeyboardPreview"
+            data-testid="inline-keyboard-preview"
+            class="telegram-keyboard-preview mt-3"
+          >
+            <div
+              v-for="(row, rowIndex) in inlineKeyboardPreview.inline_keyboard"
+              :key="rowIndex"
+              class="telegram-keyboard-row"
+            >
+              <a
+                v-for="button in row"
+                :key="`${button.text}-${button.url}`"
+                :href="button.url"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="telegram-keyboard-button"
+                :class="button.style ? `is-${button.style}` : undefined"
+              >
+                {{ button.text }}
+              </a>
+            </div>
+          </div>
+
+          <UAlert
+            v-if="inlineKeyboardIssue"
+            class="mt-3"
+            color="error"
+            variant="soft"
+            icon="i-lucide-circle-alert"
+            :title="inlineKeyboardIssue"
+          />
         </div>
 
         <div class="rounded-lg border border-muted bg-default">

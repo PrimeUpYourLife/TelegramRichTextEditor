@@ -1,7 +1,10 @@
 import { expect, test } from '@playwright/test'
 
 test('editor can prepare a Telegram rich message', async ({ page }) => {
+  let sentBody: Record<string, unknown> | undefined
+
   await page.route('**/api/telegram/send-rich-message', async (route) => {
+    sentBody = route.request().postDataJSON() as Record<string, unknown>
     await route.fulfill({
       contentType: 'application/json',
       body: JSON.stringify({ ok: true, result: { message_id: 1 } })
@@ -11,6 +14,18 @@ test('editor can prepare a Telegram rich message', async ({ page }) => {
   await page.goto('/', { waitUntil: 'networkidle' })
   await page.getByLabel('Bot token').fill('123456:abcdefghijklmnopqrstuvwxyz')
   await page.getByLabel('Channel or chat').fill('@channel')
+
+  await page.getByTestId('add-button-row').click()
+  await page.getByTestId('inline-button-label-0-0').fill('Docs')
+  await page.getByTestId('inline-button-url-0-0').fill('https://core.telegram.org/bots/api')
+  await page.getByTestId('add-button-to-row-0').click()
+  await page.getByTestId('inline-button-label-0-1').fill('Channel')
+  await page.getByTestId('inline-button-url-0-1').fill('tg://resolve?domain=telegram')
+  await page.getByTestId('add-button-row').click()
+  await page.getByTestId('inline-button-label-1-0').fill('Website')
+  await page.getByTestId('inline-button-url-1-0').fill('https://telegram.org')
+  await expect(page.getByTestId('inline-keyboard-preview')).toContainText('Docs')
+  await expect(page.getByTestId('inline-keyboard-preview')).toContainText('Website')
 
   await page.locator('.ProseMirror h1').hover()
   await page.getByTestId('block-add-button').click()
@@ -29,6 +44,15 @@ test('editor can prepare a Telegram rich message', async ({ page }) => {
 
   await page.getByRole('button', { name: 'Send' }).click()
   await expect(page.getByText('Rich message sent', { exact: true }).last()).toBeVisible()
+  expect(sentBody?.buttons).toEqual([
+    [
+      { label: 'Docs', url: 'https://core.telegram.org/bots/api', icon_custom_emoji_id: '', style: '' },
+      { label: 'Channel', url: 'tg://resolve?domain=telegram', icon_custom_emoji_id: '', style: '' }
+    ],
+    [
+      { label: 'Website', url: 'https://telegram.org', icon_custom_emoji_id: '', style: '' }
+    ]
+  ])
 })
 
 test('editor restores an automatic local draft after reload', async ({ page }) => {
