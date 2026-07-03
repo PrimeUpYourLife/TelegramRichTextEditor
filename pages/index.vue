@@ -146,6 +146,7 @@ type ToolbarShouldShowArgs = {
 const config = useRuntimeConfig()
 const toast = useAppToast()
 const draftStorageKey = 'telegram-rich-text-editor:draft-html'
+const buttonDraftStorageKey = 'telegram-rich-text-editor:draft-buttons'
 
 const botToken = ref('')
 const chatId = ref('')
@@ -208,6 +209,67 @@ const saveDraft = (draft: string) => {
     localStorage.setItem(draftStorageKey, draft)
   } catch {
     // Keep editing uninterrupted if the draft cannot be persisted.
+  }
+}
+
+const normalizeSavedInlineButtonRows = (value: unknown): InlineButtonRowDraft[] => {
+  if (!Array.isArray(value)) return []
+
+  return value
+    .map((row): InlineButtonRowDraft | null => {
+      if (!row || typeof row !== 'object' || !Array.isArray((row as InlineButtonRowDraft).buttons)) return null
+
+      const buttons = (row as { buttons: unknown[] }).buttons
+        .map((button): InlineButtonDraft | null => {
+          if (!button || typeof button !== 'object') return null
+
+          const draft = button as Partial<InlineButtonDraft>
+          const style = draft.style && ['default', ...telegramButtonStyles].includes(draft.style)
+            ? draft.style
+            : 'default'
+
+          return {
+            id: typeof draft.id === 'string' && draft.id ? draft.id : createInlineButtonId(),
+            label: typeof draft.label === 'string' ? draft.label : 'Button',
+            url: typeof draft.url === 'string' ? draft.url : 'https://t.me',
+            icon_custom_emoji_id: typeof draft.icon_custom_emoji_id === 'string' ? draft.icon_custom_emoji_id : '',
+            style
+          }
+        })
+        .filter((button): button is InlineButtonDraft => Boolean(button))
+
+      if (!buttons.length) return null
+
+      return {
+        id: typeof (row as Partial<InlineButtonRowDraft>).id === 'string' && (row as Partial<InlineButtonRowDraft>).id
+          ? (row as InlineButtonRowDraft).id
+          : createInlineButtonId(),
+        buttons
+      }
+    })
+    .filter((row): row is InlineButtonRowDraft => Boolean(row))
+}
+
+const loadSavedButtonDraft = () => {
+  if (!import.meta.client) return
+
+  try {
+    const savedDraft = localStorage.getItem(buttonDraftStorageKey)
+    if (savedDraft !== null) {
+      inlineButtonRows.value = normalizeSavedInlineButtonRows(JSON.parse(savedDraft))
+    }
+  } catch {
+    // Keep the editor usable when browser storage contains invalid data.
+  }
+}
+
+const saveButtonDraft = (draft: InlineButtonRowDraft[]) => {
+  if (!import.meta.client) return
+
+  try {
+    localStorage.setItem(buttonDraftStorageKey, JSON.stringify(draft))
+  } catch {
+    // Keep editing uninterrupted if the button draft cannot be persisted.
   }
 }
 
@@ -902,6 +964,7 @@ const onDocumentSelectionChange = () => {
 
 onMounted(() => {
   loadSavedDraft()
+  loadSavedButtonDraft()
   document.addEventListener('selectionchange', onDocumentSelectionChange)
 })
 
@@ -910,6 +973,7 @@ onUnmounted(() => {
 })
 
 watch(content, saveDraft)
+watch(inlineButtonRows, saveButtonDraft, { deep: true })
 
 const setLink = (editor: unknown) => {
   if (!linkUrl.value.trim()) return

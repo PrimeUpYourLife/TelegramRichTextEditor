@@ -69,10 +69,17 @@ test('editor restores an automatic local draft after reload', async ({ page }) =
 
   await page.getByTestId('source-tab').click()
   await page.getByTestId('source-html').fill('<h1>Autosaved draft</h1><p>Reload me later.</p>')
+  await page.getByTestId('preview-tab').click()
+  await page.getByTestId('add-button-row').click()
+  await page.getByTestId('inline-button-label-0-0').fill('Saved button')
+  await page.getByTestId('inline-button-url-0-0').fill('https://t.me/saved')
   await page.reload({ waitUntil: 'networkidle' })
 
   await expect(page.locator('.telegram-preview h1')).toHaveText('Autosaved draft')
   await expect(page.locator('.telegram-preview p')).toHaveText('Reload me later.')
+  await expect(page.getByTestId('inline-keyboard-preview')).toContainText('Saved button')
+  await page.getByTestId('inline-keyboard-button-0-0').click()
+  await expect(page.getByTestId('inline-button-url-0-0')).toHaveValue('https://t.me/saved')
 })
 
 test('theme toggle switches and persists dark mode', async ({ page }) => {
