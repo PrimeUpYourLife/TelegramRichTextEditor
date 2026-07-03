@@ -18,14 +18,19 @@ test('editor can prepare a Telegram rich message', async ({ page }) => {
   await page.getByTestId('add-button-row').click()
   await page.getByTestId('inline-button-label-0-0').fill('Docs')
   await page.getByTestId('inline-button-url-0-0').fill('https://core.telegram.org/bots/api')
+  await page.getByTestId('inline-button-style-0-0').click()
+  await expect(page.getByRole('option', { name: 'App default' })).toBeVisible()
+  await expect(page.getByRole('option', { name: 'Danger' })).toBeVisible()
+  await expect(page.getByRole('option', { name: 'Success' })).toBeVisible()
+  await page.getByRole('option', { name: 'Primary' }).click()
   await page.getByTestId('add-button-to-row-0').click()
   await page.getByTestId('inline-button-label-0-1').fill('Channel')
   await page.getByTestId('inline-button-url-0-1').fill('tg://resolve?domain=telegram')
   await page.getByTestId('add-button-row').click()
   await page.getByTestId('inline-button-label-1-0').fill('Website')
   await page.getByTestId('inline-button-url-1-0').fill('https://telegram.org')
-  await expect(page.getByTestId('inline-keyboard-preview')).toContainText('Docs')
-  await expect(page.getByTestId('inline-keyboard-preview')).toContainText('Website')
+  await expect(page.getByTestId('message-preview').getByTestId('inline-keyboard-preview')).toContainText('Docs')
+  await expect(page.getByTestId('message-preview').getByTestId('inline-keyboard-preview')).toContainText('Website')
 
   await page.locator('.ProseMirror h1').hover()
   await page.getByTestId('block-add-button').click()
@@ -46,7 +51,7 @@ test('editor can prepare a Telegram rich message', async ({ page }) => {
   await expect(page.getByText('Rich message sent', { exact: true }).last()).toBeVisible()
   expect(sentBody?.buttons).toEqual([
     [
-      { label: 'Docs', url: 'https://core.telegram.org/bots/api', icon_custom_emoji_id: '', style: '' },
+      { label: 'Docs', url: 'https://core.telegram.org/bots/api', icon_custom_emoji_id: '', style: 'primary' },
       { label: 'Channel', url: 'tg://resolve?domain=telegram', icon_custom_emoji_id: '', style: '' }
     ],
     [

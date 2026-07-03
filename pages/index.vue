@@ -123,7 +123,7 @@ type InlineButtonDraft = {
   label: string
   url: string
   icon_custom_emoji_id: string
-  style: '' | TelegramButtonStyle
+  style: 'default' | TelegramButtonStyle
 }
 
 type InlineButtonRowDraft = {
@@ -169,7 +169,7 @@ const imageUploadBlocks = ref<Record<string, ImageUploadBlockState>>({})
 const inlineButtonRows = ref<InlineButtonRowDraft[]>([])
 
 const buttonStyleOptions = [
-  { label: 'Default', value: '' },
+  { label: 'App default', value: 'default' },
   ...telegramButtonStyles.map(style => ({
     label: `${style.charAt(0).toUpperCase()}${style.slice(1)}`,
     value: style
@@ -215,7 +215,7 @@ const inlineKeyboardRows = computed<TelegramInlineButtonRowsInput>(() => {
     label: button.label,
     url: button.url,
     icon_custom_emoji_id: button.icon_custom_emoji_id,
-    style: button.style
+    style: button.style === 'default' ? '' : button.style
   })))
 })
 const inlineKeyboardIssue = computed(() => {
@@ -1500,7 +1500,7 @@ const createInlineButtonDraft = (): InlineButtonDraft => ({
   label: '',
   url: 'https://',
   icon_custom_emoji_id: '',
-  style: ''
+  style: 'default'
 })
 
 const addInlineButtonRow = () => {
@@ -1961,7 +1961,9 @@ const escapeAttribute = (value: string) => {
                     <UFormField label="Style" hint="Optional">
                       <USelect
                         v-model="button.style"
+                        :data-testid="`inline-button-style-${rowIndex}-${buttonIndex}`"
                         :items="buttonStyleOptions"
+                        value-key="value"
                         size="sm"
                       />
                     </UFormField>
@@ -1973,30 +1975,6 @@ const escapeAttribute = (value: string) => {
 
           <div v-else class="rounded-md border border-dashed border-muted p-3 text-sm text-muted">
             No message buttons configured.
-          </div>
-
-          <div
-            v-if="inlineKeyboardPreview"
-            data-testid="inline-keyboard-preview"
-            class="telegram-keyboard-preview mt-3"
-          >
-            <div
-              v-for="(row, rowIndex) in inlineKeyboardPreview.inline_keyboard"
-              :key="rowIndex"
-              class="telegram-keyboard-row"
-            >
-              <a
-                v-for="button in row"
-                :key="`${button.text}-${button.url}`"
-                :href="button.url"
-                target="_blank"
-                rel="noopener noreferrer"
-                class="telegram-keyboard-button"
-                :class="button.style ? `is-${button.style}` : undefined"
-              >
-                {{ button.text }}
-              </a>
-            </div>
           </div>
 
           <UAlert
@@ -2038,8 +2016,37 @@ const escapeAttribute = (value: string) => {
             </UBadge>
           </div>
 
-          <!-- eslint-disable-next-line vue/no-v-html -- sanitized by prepareTelegramHtml before rendering -->
-          <div v-if="activePanel === 'preview'" class="telegram-preview max-h-[720px] overflow-auto p-4" v-html="telegramHtml.html" />
+          <div
+            v-if="activePanel === 'preview'"
+            data-testid="message-preview"
+            class="max-h-[720px] overflow-auto p-4"
+          >
+            <!-- eslint-disable-next-line vue/no-v-html -- sanitized by prepareTelegramHtml before rendering -->
+            <div class="telegram-preview" v-html="telegramHtml.html" />
+            <div
+              v-if="inlineKeyboardPreview"
+              data-testid="inline-keyboard-preview"
+              class="telegram-keyboard-preview telegram-preview-keyboard"
+            >
+              <div
+                v-for="(row, rowIndex) in inlineKeyboardPreview.inline_keyboard"
+                :key="rowIndex"
+                class="telegram-keyboard-row"
+              >
+                <a
+                  v-for="button in row"
+                  :key="`${button.text}-${button.url}`"
+                  :href="button.url"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="telegram-keyboard-button"
+                  :class="button.style ? `is-${button.style}` : undefined"
+                >
+                  {{ button.text }}
+                </a>
+              </div>
+            </div>
+          </div>
           <div v-else class="p-3">
             <textarea
               v-model="sourceHtml"

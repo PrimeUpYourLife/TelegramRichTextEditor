@@ -132,6 +132,12 @@ html {
   gap: 0.35rem;
 }
 
+.telegram-preview-keyboard {
+  border-top: 1px solid var(--ui-border-muted);
+  margin-block-start: 1rem;
+  padding-block-start: 0.75rem;
+}
+
 .telegram-keyboard-row {
   display: grid;
   gap: 0.35rem;
