@@ -1,5 +1,22 @@
 # TelegramRichTextEditor
 
+## Planned rich content components
+
+The editor roadmap includes support for these Telegram rich content components:
+
+- `<tg-collage>`
+- `<tg-slideshow>`
+- `<tg-math>`
+- `<tg-time>`
+- `<tg-emoji>`
+- `<tg-reference>`
+- `<aside>`
+- `<audio>`
+- `<video>`
+- `<tg-map>`
+- `<footer>`
+- `<hr>`
+
 ## Railway deployment
 
 The `Deploy to Railway` workflow builds and verifies the Nuxt app on GitHub
