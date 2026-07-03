@@ -17,6 +17,8 @@ test('editor can prepare a Telegram rich message', async ({ page }) => {
 
   await page.getByTestId('add-button-row').click()
   await expect(page.getByTestId('inline-button-editor')).toBeVisible()
+  await expect(page.getByTestId('inline-button-label-0-0')).toHaveValue('Button')
+  await expect(page.getByTestId('inline-button-url-0-0')).toHaveValue('https://t.me')
   await page.getByTestId('inline-button-label-0-0').fill('Docs')
   await page.getByTestId('inline-button-url-0-0').fill('https://core.telegram.org/bots/api')
   await expect(page.getByTestId('inline-button-style-default-0-0')).toHaveText('Plain')

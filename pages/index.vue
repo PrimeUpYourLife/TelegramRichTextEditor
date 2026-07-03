@@ -1514,8 +1514,8 @@ const createInlineButtonId = () => {
 
 const createInlineButtonDraft = (): InlineButtonDraft => ({
   id: createInlineButtonId(),
-  label: '',
-  url: 'https://',
+  label: 'Button',
+  url: 'https://t.me',
   icon_custom_emoji_id: '',
   style: 'default'
 })
@@ -2018,7 +2018,7 @@ const escapeAttribute = (value: string) => {
             <div
               v-if="selectedInlineButton"
               data-testid="inline-button-editor"
-              class="mt-4 rounded-lg border border-primary/60 bg-elevated/45 p-4"
+              class="mt-4 border-t border-muted pt-4"
             >
               <div class="mb-4 flex items-start justify-between gap-3">
                 <h2 class="text-base font-semibold text-highlighted">
@@ -2048,7 +2048,7 @@ const escapeAttribute = (value: string) => {
                 </div>
               </div>
 
-              <div class="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto]">
+              <div class="grid gap-3">
                 <UFormField label="Label">
                   <UInput
                     :model-value="selectedInlineButton.button.label"
@@ -2075,7 +2075,7 @@ const escapeAttribute = (value: string) => {
                   </div>
                 </UFormField>
 
-                <UFormField label="URL" class="sm:col-span-2">
+                <UFormField label="URL">
                   <UInput
                     :model-value="selectedInlineButton.button.url"
                     :data-testid="`inline-button-url-${selectedInlineButton.rowIndex}-${selectedInlineButton.buttonIndex}`"
@@ -2085,7 +2085,7 @@ const escapeAttribute = (value: string) => {
                   />
                 </UFormField>
 
-                <UFormField label="Emoji ID" hint="Optional" class="sm:col-span-2">
+                <UFormField label="Emoji ID" hint="Optional">
                   <UInput
                     :model-value="selectedInlineButton.button.icon_custom_emoji_id"
                     :data-testid="`inline-button-emoji-${selectedInlineButton.rowIndex}-${selectedInlineButton.buttonIndex}`"
