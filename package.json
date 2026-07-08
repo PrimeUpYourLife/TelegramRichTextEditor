@@ -42,7 +42,7 @@
     "eslint": "^10.6.0",
     "typescript": "^6.0.3",
     "vitest": "^4.1.9",
-    "vue-tsc": "^3.3.6"
+    "vue-tsc": "^3.3.7"
   },
   "packageManager": "pnpm@10.30.1"
 }
