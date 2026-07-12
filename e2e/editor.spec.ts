@@ -221,7 +221,7 @@ test('map block renders with OpenFreeMap in the editor and preview', async ({ pa
   await expect(editorMap).toHaveCSS('max-width', '100%')
 
   await page.getByTestId('source-tab').click()
-  await expect(page.getByTestId('source-html')).toHaveValue(/<tg-map lat="40.7128" long="-74.006" zoom="10.5" width="650" height="360"><\/tg-map>/)
+  await expect(page.getByTestId('source-html')).toHaveValue(/<tg-map lat="40.7128" long="-74.006" zoom="10.5"><\/tg-map>/)
 
   await page.getByTestId('preview-tab').click()
   const previewMap = page.getByTestId('message-preview').locator('tg-map')

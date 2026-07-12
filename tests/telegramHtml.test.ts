@@ -59,11 +59,11 @@ describe('prepareTelegramHtml', () => {
     expect(result.html).toContain('valign="bottom"')
   })
 
-  it('keeps Telegram map coordinates and dimensions', () => {
+  it('keeps Telegram map coordinates and strips app-controlled dimensions', () => {
     const result = prepareTelegramHtml('<tg-map lat="59.3293" long="18.0686" zoom="12" width="650" height="360"></tg-map>')
 
     expect(result.errors).toEqual([])
-    expect(result.html).toBe('<tg-map lat="59.3293" long="18.0686" zoom="12" width="650" height="360"></tg-map>')
+    expect(result.html).toBe('<tg-map lat="59.3293" long="18.0686" zoom="12"></tg-map>')
   })
 
   it('keeps image figures with optional captions, credits, and spoilers', () => {

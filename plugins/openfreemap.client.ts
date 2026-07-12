@@ -8,7 +8,7 @@ const readNumber = (element: Element, name: string, fallback: number) => {
 }
 
 class TelegramMapElement extends HTMLElement {
-  static observedAttributes = ['lat', 'long', 'zoom', 'width', 'height']
+  static observedAttributes = ['lat', 'long', 'zoom']
 
   private map?: Map
   private marker?: Marker
@@ -20,7 +20,6 @@ class TelegramMapElement extends HTMLElement {
 
     this.setAttribute('role', 'img')
     this.setAttribute('aria-label', 'Interactive map')
-    this.syncSize()
 
     this.map = new Map({
       container: this,
@@ -49,19 +48,11 @@ class TelegramMapElement extends HTMLElement {
 
   attributeChangedCallback() {
     if (this.reflecting) return
-    this.syncSize()
     if (!this.map) return
 
     const center: [number, number] = [readNumber(this, 'long', 18.0686), readNumber(this, 'lat', 59.3293)]
     this.map.jumpTo({ center, zoom: readNumber(this, 'zoom', 12) })
     this.marker?.setLngLat(center)
-  }
-
-  private syncSize() {
-    const width = Math.max(160, Math.min(1280, readNumber(this, 'width', 650)))
-    const height = Math.max(160, Math.min(720, readNumber(this, 'height', 360)))
-    this.style.width = `min(100%, ${width}px)`
-    this.style.height = `${height}px`
   }
 
   private emitChange() {

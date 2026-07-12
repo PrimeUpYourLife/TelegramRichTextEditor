@@ -174,9 +174,11 @@ html {
 tg-map {
   border-radius: 10px;
   display: block;
+  height: 360px;
   margin-block: 0.85rem;
   max-width: 100%;
   overflow: hidden;
+  width: 650px;
 }
 
 .ProseMirror .telegram-map-node {

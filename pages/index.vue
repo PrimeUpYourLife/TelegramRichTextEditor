@@ -770,8 +770,6 @@ type TelegramMapAttrs = {
   lat: number
   long: number
   zoom: number
-  width: number
-  height: number
 }
 
 const TelegramMap = TiptapNode.create({
@@ -785,9 +783,7 @@ const TelegramMap = TiptapNode.create({
     return {
       lat: { default: 59.3293 },
       long: { default: 18.0686 },
-      zoom: { default: 12 },
-      width: { default: 650 },
-      height: { default: 360 }
+      zoom: { default: 12 }
     }
   },
 
@@ -807,7 +803,7 @@ const TelegramMap = TiptapNode.create({
 
       const sync = () => {
         const attrs = node.attrs as TelegramMapAttrs
-        for (const name of ['lat', 'long', 'zoom', 'width', 'height'] as const) {
+        for (const name of ['lat', 'long', 'zoom'] as const) {
           map.setAttribute(name, String(attrs[name]))
         }
       }
@@ -1183,7 +1179,7 @@ const insertVideoUploadBlock = (editor: unknown) => {
 const insertMap = (editor: unknown) => {
   const node = {
     type: 'telegramMap',
-    attrs: { lat: 59.3293, long: 18.0686, zoom: 12, width: 650, height: 360 }
+    attrs: { lat: 59.3293, long: 18.0686, zoom: 12 }
   }
   const looseEditor = toLooseEditor(editor)
   const insertPosition = getBlockInsertPosition(editor)

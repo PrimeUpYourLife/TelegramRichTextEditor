@@ -83,7 +83,7 @@ const allowedAttributes: sanitizeHtml.IOptions['allowedAttributes'] = {
   img: ['src', 'alt', 'tg-spoiler'],
   video: ['src', 'tg-spoiler'],
   audio: ['src'],
-  'tg-map': ['lat', 'long', 'zoom', 'width', 'height'],
+  'tg-map': ['lat', 'long', 'zoom'],
   table: ['bordered', 'striped'],
   td: ['colspan', 'rowspan', 'align', 'valign'],
   th: ['colspan', 'rowspan', 'align', 'valign'],
@@ -121,8 +121,6 @@ export function prepareTelegramHtml(input: string, publicMediaRequired = true): 
       'lat',
       'long',
       'zoom',
-      'width',
-      'height',
       'format',
       'unix',
       'emoji-id'
