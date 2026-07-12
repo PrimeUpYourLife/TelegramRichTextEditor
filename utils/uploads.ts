@@ -5,17 +5,30 @@ const allowedImageMimeTypes = new Set([
   'image/gif'
 ])
 
+const allowedVideoMimeTypes = new Set([
+  'video/mp4',
+  'video/webm',
+  'video/quicktime'
+])
+
 const extensionByMimeType: Record<string, string> = {
   'image/jpeg': 'jpg',
   'image/png': 'png',
   'image/webp': 'webp',
-  'image/gif': 'gif'
+  'image/gif': 'gif',
+  'video/mp4': 'mp4',
+  'video/webm': 'webm',
+  'video/quicktime': 'mov'
 }
 
 export const maxUploadBytes = 8 * 1024 * 1024
 
 export function isAllowedImageMimeType(mimeType = '') {
   return allowedImageMimeTypes.has(mimeType.toLowerCase())
+}
+
+export function isAllowedVideoMimeType(mimeType = '') {
+  return allowedVideoMimeTypes.has(mimeType.toLowerCase())
 }
 
 export function extensionForMimeType(mimeType: string) {

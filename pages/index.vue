@@ -334,6 +334,18 @@ const uploadImage = async (file: File) => {
   return result.url
 }
 
+const uploadVideo = async (file: File) => {
+  const body = new FormData()
+  body.append('video', file)
+
+  const result = await $fetch<{ url: string }>('/api/uploads/video', {
+    method: 'POST',
+    body
+  })
+
+  return result.url
+}
+
 const uploadAndInsertImages = async (editor: LooseEditor, files: File[]) => {
   const images = files.filter(file => file.type.startsWith('image/'))
   if (!images.length) return
@@ -352,6 +364,31 @@ const uploadAndInsertImages = async (editor: LooseEditor, files: File[]) => {
       toast.add({
         title: 'Image upload failed',
         description: error instanceof Error ? error.message : 'The pasted image could not be uploaded.',
+        icon: 'i-lucide-circle-alert',
+        color: 'error'
+      })
+    }
+  }
+}
+
+const uploadAndInsertVideos = async (editor: LooseEditor, files: File[]) => {
+  const videos = files.filter(file => file.type.startsWith('video/'))
+  if (!videos.length) return
+
+  for (const file of videos) {
+    try {
+      const url = await uploadVideo(file)
+      editor.chain().focus().setImage({ src: url, mediaType: file.type }).run()
+      toast.add({
+        title: 'Video inserted',
+        description: publicSiteConfigured.value ? undefined : 'It previews locally, but sending needs NUXT_PUBLIC_SITE_URL to be a public HTTPS URL.',
+        icon: 'i-lucide-video',
+        color: publicSiteConfigured.value ? 'success' : 'warning'
+      })
+    } catch (error) {
+      toast.add({
+        title: 'Video upload failed',
+        description: error instanceof Error ? error.message : 'The pasted video could not be uploaded.',
         icon: 'i-lucide-circle-alert',
         color: 'error'
       })
@@ -384,11 +421,12 @@ const updateImageUploadBlock = (id: string, state: Partial<ImageUploadBlockState
   }
 
   if (import.meta.client) {
-    const block = document.querySelector<HTMLElement>(`[data-image-upload-id="${CSS.escape(id)}"]`)
+    const block = document.querySelector<HTMLElement>(`[data-image-upload-id="${CSS.escape(id)}"], [data-video-upload-id="${CSS.escape(id)}"]`)
     block?.classList.toggle('is-dragging', nextState.dragging)
     block?.classList.toggle('is-uploading', nextState.uploading)
     block?.classList.toggle('has-error', Boolean(nextState.error))
-    block?.style.setProperty('--image-upload-message', `"${nextState.error || 'PNG, JPG, WebP or GIF (max. 8MB)'}"`)
+    const defaultMessage = id.startsWith('video-upload-') ? 'MP4, WebM or MOV (max. 8MB)' : 'PNG, JPG, WebP or GIF (max. 8MB)'
+    block?.style.setProperty('--image-upload-message', `"${nextState.error || defaultMessage}"`)
   }
 }
 
@@ -433,6 +471,17 @@ const isGifMediaSource = (src: string, mediaType?: string | null) => {
   }
 }
 
+const isVideoMediaSource = (src: string, mediaType?: string | null) => {
+  if (mediaType?.startsWith('video/')) return true
+
+  try {
+    const url = new URL(src, 'https://example.invalid')
+    return /\.(gif|mp4|webm|mov)$/i.test(url.pathname)
+  } catch {
+    return /\.(gif|mp4|webm|mov)(?:$|[?#])/i.test(src)
+  }
+}
+
 const getFigureCaptionAttrs = (figure: Element) => {
   const figcaption = figure.querySelector('figcaption')
   if (!figcaption) return { caption: null, credit: null }
@@ -458,7 +507,7 @@ const getImageParseAttrs = (element: Element): TelegramImageAttrs | false => {
     src,
     alt: media.getAttribute('alt'),
     spoiler: media.hasAttribute('tg-spoiler'),
-    mediaType: media.matches('video') ? 'image/gif' : null,
+    mediaType: media.matches('video') ? 'video/unknown' : null,
     ...(element.matches('figure') ? getFigureCaptionAttrs(element) : { caption: null, credit: null })
   }
 }
@@ -513,18 +562,18 @@ const TelegramImage = TiptapNode.create({
 
   renderHTML({ node }) {
     const attrs = node.attrs as TelegramImageAttrs
-    const isGif = isGifMediaSource(attrs.src, attrs.mediaType)
+    const isVideo = isVideoMediaSource(attrs.src, attrs.mediaType)
     const mediaAttrs = {
       src: attrs.src,
-      ...(!isGif && attrs.alt ? { alt: attrs.alt } : {}),
+      ...(!isVideo && attrs.alt ? { alt: attrs.alt } : {}),
       ...(attrs.spoiler ? { 'tg-spoiler': '' } : {})
     }
 
     const caption = attrs.caption?.trim()
     const credit = attrs.credit?.trim()
-    const mediaNode = [isGif ? 'video' : 'img', mediaAttrs]
+    const mediaNode = [isVideo ? 'video' : 'img', mediaAttrs]
 
-    if (isGif && !caption && !credit) {
+    if (isVideo && !caption && !credit) {
       return mediaNode as ['video', Record<string, unknown>]
     }
 
@@ -606,12 +655,18 @@ const TelegramImage = TiptapNode.create({
 
       const sync = () => {
         const attrs = node.attrs as TelegramImageAttrs
+        const isVideo = isVideoMediaSource(attrs.src || '', attrs.mediaType)
         const isGif = isGifMediaSource(attrs.src || '', attrs.mediaType)
-        image.hidden = isGif
-        video.hidden = !isGif
-        image.src = isGif ? '' : attrs.src || ''
-        video.src = isGif ? attrs.src || '' : ''
+        image.hidden = isVideo
+        video.hidden = !isVideo
+        image.src = isVideo ? '' : attrs.src || ''
+        video.src = isVideo ? attrs.src || '' : ''
         image.alt = attrs.alt || ''
+        video.controls = isVideo && !isGif
+        video.autoplay = isGif
+        video.loop = isGif
+        captionInput.setAttribute('aria-label', isVideo && !isGif ? 'Video caption' : 'Image caption')
+        creditInput.setAttribute('aria-label', isVideo && !isGif ? 'Video credit' : 'Image credit')
         captionInput.value = attrs.caption || ''
         creditInput.value = attrs.credit || ''
         figure.classList.toggle('is-gif', isGif)
@@ -701,6 +756,46 @@ const ImageUploadBlock = TiptapNode.create({
   }
 })
 
+const VideoUploadBlock = TiptapNode.create({
+  name: 'videoUploadBlock',
+  group: 'block',
+  atom: true,
+  selectable: true,
+  draggable: false,
+
+  addAttributes() {
+    return {
+      id: {
+        default: null,
+        parseHTML: element => element.getAttribute('data-video-upload-id'),
+        renderHTML: attributes => ({
+          'data-video-upload-id': attributes.id
+        })
+      }
+    }
+  },
+
+  parseHTML() {
+    return [{ tag: 'div[data-video-upload-id]' }]
+  },
+
+  renderHTML({ HTMLAttributes }) {
+    return [
+      'div',
+      mergeAttributes(HTMLAttributes, {
+        class: 'image-upload-block video-upload-block',
+        contenteditable: 'false',
+        tabindex: '0',
+        role: 'button',
+        'aria-label': 'Upload a video'
+      }),
+      ['span', { class: 'image-upload-icon' }, ['span', { class: 'i-lucide-video' }]],
+      ['p', 'Upload a video'],
+      ['span', { class: 'image-upload-message' }, 'MP4, WebM or MOV (max. 8MB)']
+    ]
+  }
+})
+
 const TelegramDetailsContent = DetailsContent.extend({
   addNodeView() {
     return ({ HTMLAttributes }) => {
@@ -731,6 +826,7 @@ const editorExtensions = [
   TelegramParagraph,
   TelegramImage,
   ImageUploadBlock,
+  VideoUploadBlock,
   Highlight.configure({ multicolor: false }),
   Subscript,
   Superscript,
@@ -753,9 +849,10 @@ const editorExtensions = [
   DetailsSummary,
   TelegramDetailsContent,
   FileHandler.configure({
-    allowedMimeTypes: ['image/jpeg', 'image/png', 'image/webp', 'image/gif'],
+    allowedMimeTypes: ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'video/mp4', 'video/webm', 'video/quicktime'],
     onPaste: (editor, files) => {
       void uploadAndInsertImages(editor as unknown as LooseEditor, files)
+      void uploadAndInsertVideos(editor as unknown as LooseEditor, files)
     }
   })
 ]
@@ -820,13 +917,31 @@ const insertImageUploadBlock = (editor: unknown) => {
   looseEditor.chain().focus().insertContentAt(insertPosition, node).run()
 }
 
+const insertVideoUploadBlock = (editor: unknown) => {
+  const id = `video-upload-${crypto.randomUUID()}`
+  registerImageUploadBlock(id)
+  const looseEditor = toLooseEditor(editor)
+  const insertPosition = getBlockInsertPosition(editor)
+  const node = {
+    type: 'videoUploadBlock',
+    attrs: { id }
+  }
+
+  if (insertPosition === undefined) {
+    looseEditor.chain().focus().insertContent(node).run()
+    return
+  }
+
+  looseEditor.chain().focus().insertContentAt(insertPosition, node).run()
+}
+
 const escapeRegExp = (value: string) => {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
 
 const createTelegramMediaHtml = (url: string, mediaType?: string | null) => {
   const src = escapeAttribute(url)
-  return isGifMediaSource(url, mediaType) ? `<video src="${src}"></video>` : `<figure><img src="${src}"></figure>`
+  return isVideoMediaSource(url, mediaType) ? `<video src="${src}"></video>` : `<figure><img src="${src}"></figure>`
 }
 
 const replaceImageUploadBlock = (id: string, url: string, mediaType?: string | null) => {
@@ -863,6 +978,30 @@ const uploadImageForBlock = async (id: string, file: File) => {
   }
 }
 
+const uploadVideoForBlock = async (id: string, file: File) => {
+  updateImageUploadBlock(id, { dragging: false, error: '', uploading: true })
+
+  try {
+    const url = await uploadVideo(file)
+    const blockPattern = new RegExp(`<div\\b(?=[^>]*\\bdata-video-upload-id=["']${escapeRegExp(id)}["'])[^>]*>[\\s\\S]*?<\\/div>`, 'i')
+    const mediaHtml = createTelegramMediaHtml(url, file.type)
+    const nextContent = content.value.replace(blockPattern, mediaHtml)
+    content.value = nextContent === content.value ? `${content.value}${mediaHtml}` : nextContent
+    removeImageUploadBlock(id)
+    toast.add({
+      title: 'Video inserted',
+      description: publicSiteConfigured.value ? undefined : 'It previews locally, but sending needs NUXT_PUBLIC_SITE_URL to be a public HTTPS URL.',
+      icon: 'i-lucide-video',
+      color: publicSiteConfigured.value ? 'success' : 'warning'
+    })
+  } catch (error) {
+    updateImageUploadBlock(id, {
+      error: error instanceof Error ? error.message : 'The video could not be uploaded.',
+      uploading: false
+    })
+  }
+}
+
 const pickImageForBlock = (id: string) => {
   const input = document.createElement('input')
   input.type = 'file'
@@ -874,10 +1013,27 @@ const pickImageForBlock = (id: string) => {
   input.click()
 }
 
+const pickVideoForBlock = (id: string) => {
+  const input = document.createElement('input')
+  input.type = 'file'
+  input.accept = 'video/mp4,video/webm,video/quicktime'
+  input.addEventListener('change', () => {
+    const file = input.files?.[0]
+    if (file) void uploadVideoForBlock(id, file)
+  }, { once: true })
+  input.click()
+}
+
 const getImageUploadBlockId = (target: EventTarget | null) => {
   if (!(target instanceof Element)) return null
 
   return target.closest<HTMLElement>('[data-image-upload-id]')?.dataset.imageUploadId || null
+}
+
+const getVideoUploadBlockId = (target: EventTarget | null) => {
+  if (!(target instanceof Element)) return null
+
+  return target.closest<HTMLElement>('[data-video-upload-id]')?.dataset.videoUploadId || null
 }
 
 const getDroppedImage = (event: DragEvent) => {
@@ -885,25 +1041,29 @@ const getDroppedImage = (event: DragEvent) => {
 }
 
 const onEditorClick = (event: MouseEvent) => {
-  const id = getImageUploadBlockId(event.target)
+  const videoId = getVideoUploadBlockId(event.target)
+  const id = videoId || getImageUploadBlockId(event.target)
   if (!id || imageUploadBlocks.value[id]?.uploading) return
 
   event.preventDefault()
-  pickImageForBlock(id)
+  if (videoId) pickVideoForBlock(id)
+  else pickImageForBlock(id)
 }
 
 const onEditorKeydown = (event: KeyboardEvent) => {
   if (event.key !== 'Enter' && event.key !== ' ') return
 
-  const id = getImageUploadBlockId(event.target)
+  const videoId = getVideoUploadBlockId(event.target)
+  const id = videoId || getImageUploadBlockId(event.target)
   if (!id || imageUploadBlocks.value[id]?.uploading) return
 
   event.preventDefault()
-  pickImageForBlock(id)
+  if (videoId) pickVideoForBlock(id)
+  else pickImageForBlock(id)
 }
 
 const onEditorDragover = (event: DragEvent) => {
-  const id = getImageUploadBlockId(event.target)
+  const id = getVideoUploadBlockId(event.target) || getImageUploadBlockId(event.target)
   if (!id) return
 
   event.preventDefault()
@@ -914,7 +1074,7 @@ const onEditorDragover = (event: DragEvent) => {
 }
 
 const onEditorDragleave = (event: DragEvent) => {
-  const id = getImageUploadBlockId(event.target)
+  const id = getVideoUploadBlockId(event.target) || getImageUploadBlockId(event.target)
   if (!id) return
 
   const nextTarget = event.relatedTarget
@@ -927,11 +1087,23 @@ const onEditorDragleave = (event: DragEvent) => {
 }
 
 const onEditorDrop = (event: DragEvent) => {
-  const id = getImageUploadBlockId(event.target)
+  const videoId = getVideoUploadBlockId(event.target)
+  const id = videoId || getImageUploadBlockId(event.target)
   if (!id || imageUploadBlocks.value[id]?.uploading) return
 
   event.preventDefault()
   const image = getDroppedImage(event)
+  const video = Array.from(event.dataTransfer?.files || []).find(file => file.type.startsWith('video/'))
+
+  if (videoId) {
+    if (!video) {
+      updateImageUploadBlock(id, { dragging: false, error: 'Drop an MP4, WebM, or MOV video.' })
+      return
+    }
+
+    void uploadVideoForBlock(id, video)
+    return
+  }
 
   if (!image) {
     updateImageUploadBlock(id, { dragging: false, error: 'Drop a PNG, JPG, WebP, or GIF image.' })
@@ -1189,6 +1361,11 @@ const getBlockInsertItems = (editor: unknown): DropdownMenuItem[][] => [[
     label: 'Image',
     icon: 'i-lucide-image-plus',
     onSelect: () => insertImageUploadBlock(editor)
+  },
+  {
+    label: 'Video',
+    icon: 'i-lucide-video',
+    onSelect: () => insertVideoUploadBlock(editor)
   },
   {
     label: 'Checklist',

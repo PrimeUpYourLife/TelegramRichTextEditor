@@ -192,7 +192,7 @@ export function removeEditorOnlyBlocks(input: string) {
     }
   })
 
-  for (const block of root.querySelectorAll('[data-image-upload-id]')) {
+  for (const block of root.querySelectorAll('[data-image-upload-id], [data-video-upload-id]')) {
     block.remove()
   }
 

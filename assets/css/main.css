@@ -556,6 +556,10 @@ html {
   content: var(--image-upload-message, "PNG, JPG, WebP or GIF (max. 8MB)");
 }
 
+.ProseMirror .video-upload-block .image-upload-message::before {
+  content: var(--image-upload-message, "MP4, WebM or MOV (max. 8MB)");
+}
+
 .ProseMirror .image-upload-message {
   font-size: 0;
 }
@@ -571,6 +575,10 @@ html {
 .ProseMirror .image-upload-block.is-uploading p::before {
   content: "Uploading image";
   font-size: clamp(1.25rem, 1.8vw, 1.85rem);
+}
+
+.ProseMirror .video-upload-block.is-uploading p::before {
+  content: "Uploading video";
 }
 
 .ProseMirror summary {

@@ -180,6 +180,42 @@ test('gif uploads are inserted as Telegram video animations', async ({ page }) =
   await expect(page.getByTestId('source-html')).toHaveValue(/<video src="https:\/\/example\.com\/uploads\/animation\.gif"><\/video>/)
 })
 
+test('video block uploads and inserts a Telegram video', async ({ page }) => {
+  await page.route('**/api/uploads/video', async (route) => {
+    await route.fulfill({
+      contentType: 'application/json',
+      body: JSON.stringify({ url: 'https://example.com/uploads/editor-video.mp4' })
+    })
+  })
+
+  await page.goto('/', { waitUntil: 'networkidle' })
+
+  await page.locator('.ProseMirror h1').hover()
+  await page.getByTestId('block-add-button').click()
+  await page.getByRole('menuitem', { name: 'Video' }).click()
+
+  const uploadBlock = page.locator('.ProseMirror .video-upload-block')
+  await expect(uploadBlock).toBeVisible()
+  await expect(uploadBlock).toContainText('Upload a video')
+  await expect(uploadBlock).toContainText('MP4, WebM or MOV (max. 8MB)')
+
+  const fileChooserPromise = page.waitForEvent('filechooser')
+  await uploadBlock.click()
+  const fileChooser = await fileChooserPromise
+  await fileChooser.setFiles({
+    name: 'editor-video.mp4',
+    mimeType: 'video/mp4',
+    buffer: Buffer.from('fake video')
+  })
+
+  const videoFigure = page.locator('.ProseMirror figure.telegram-image-node')
+  await expect(videoFigure.locator('video[src="https://example.com/uploads/editor-video.mp4"]')).toBeVisible()
+  await expect(videoFigure.getByLabel('Video caption')).toBeVisible()
+
+  await page.getByTestId('source-tab').click()
+  await expect(page.getByTestId('source-html')).toHaveValue(/<video src="https:\/\/example\.com\/uploads\/editor-video\.mp4"><\/video>/)
+})
+
 test('details body can contain and highlight rich blocks', async ({ page }) => {
   await page.goto('/', { waitUntil: 'networkidle' })
 
