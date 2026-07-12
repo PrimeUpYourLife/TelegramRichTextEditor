@@ -150,9 +150,12 @@ const config = useRuntimeConfig()
 const toast = useAppToast()
 const draftStorageKey = 'telegram-rich-text-editor:draft-html'
 const buttonDraftStorageKey = 'telegram-rich-text-editor:draft-buttons'
+const connectionStorageKey = 'telegram-rich-text-editor:connection'
 
 const botToken = ref('')
 const chatId = ref('')
+const isConnectionPanelOpen = ref(false)
+const rememberConnection = ref(false)
 const disableNotification = ref(false)
 const protectContent = ref(false)
 const isRtl = ref(false)
@@ -267,6 +270,40 @@ const saveButtonDraft = (draft: InlineButtonRowDraft[]) => {
   }
 }
 
+const loadSavedConnection = () => {
+  if (!import.meta.client) return
+
+  try {
+    const savedConnection = localStorage.getItem(connectionStorageKey)
+    if (!savedConnection) return
+
+    const parsed = JSON.parse(savedConnection) as { botToken?: unknown, chatId?: unknown }
+    botToken.value = typeof parsed.botToken === 'string' ? parsed.botToken : ''
+    chatId.value = typeof parsed.chatId === 'string' ? parsed.chatId : ''
+    rememberConnection.value = Boolean(botToken.value || chatId.value)
+  } catch {
+    localStorage.removeItem(connectionStorageKey)
+  }
+}
+
+const saveConnection = () => {
+  if (!import.meta.client) return
+
+  try {
+    if (!rememberConnection.value) {
+      localStorage.removeItem(connectionStorageKey)
+      return
+    }
+
+    localStorage.setItem(connectionStorageKey, JSON.stringify({
+      botToken: botToken.value,
+      chatId: chatId.value
+    }))
+  } catch {
+    // Keep the connection form usable when browser storage is unavailable.
+  }
+}
+
 const publicSiteConfigured = computed(() => {
   const siteUrl = String(config.public.siteUrl || '')
   return Boolean(siteUrl) && isPublicHttpsUrl(siteUrl)
@@ -315,6 +352,7 @@ const sourceHtml = computed({
 const canSend = computed(() => {
   return Boolean(botToken.value && chatId.value && telegramHtml.value.html && telegramHtml.value.errors.length === 0 && !inlineKeyboardIssue.value && !isSending.value)
 })
+const isConnected = computed(() => Boolean(botToken.value.trim() && chatId.value.trim()))
 
 const uploadImage = async (file: File) => {
   const body = new FormData()
@@ -1242,6 +1280,7 @@ const onDocumentSelectionChange = () => {
 onMounted(() => {
   loadSavedDraft()
   loadSavedButtonDraft()
+  loadSavedConnection()
   document.addEventListener('selectionchange', onDocumentSelectionChange)
 })
 
@@ -1251,6 +1290,7 @@ onUnmounted(() => {
 
 watch(content, saveDraft)
 watch(inlineButtonRows, saveButtonDraft, { deep: true })
+watch([botToken, chatId, rememberConnection], saveConnection)
 
 const getSelectedText = (editor: unknown) => {
   const looseEditor = toLooseEditor(editor)
@@ -2052,28 +2092,67 @@ const escapeAttribute = (value: string) => {
 
     <UContainer class="grid gap-5 py-5 xl:grid-cols-[minmax(0,1fr)_390px]">
       <section class="min-w-0 space-y-4">
-        <div class="grid gap-3 rounded-lg border border-muted bg-default p-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-          <UFormField label="Bot token" name="bot-token" required>
-            <UInput
-              v-model="botToken"
-              type="password"
-              autocomplete="off"
-              icon="i-lucide-key-round"
-              placeholder="123456:ABC..."
-            />
-          </UFormField>
-          <UFormField label="Channel or chat" name="chat-id" required>
-            <UInput
-              v-model="chatId"
-              icon="i-lucide-at-sign"
-              placeholder="@channelusername"
-            />
-          </UFormField>
-          <div class="flex flex-wrap gap-3 lg:col-span-2">
-            <UCheckbox v-model="disableNotification" label="Silent" />
-            <UCheckbox v-model="protectContent" label="Protect content" />
-            <UCheckbox v-model="isRtl" label="RTL" />
-            <UCheckbox v-model="skipEntityDetection" label="Skip auto entities" />
+        <div class="rounded-lg border border-muted bg-default">
+          <button
+            type="button"
+            class="flex w-full items-center justify-between gap-3 px-3 py-2.5 text-left"
+            :aria-expanded="isConnectionPanelOpen"
+            aria-controls="telegram-connection-panel"
+            data-testid="connection-toggle"
+            @click="isConnectionPanelOpen = !isConnectionPanelOpen"
+          >
+            <span class="text-sm font-medium">Telegram connection</span>
+            <span class="flex items-center gap-2">
+              <UBadge
+                :color="isConnected ? 'success' : 'neutral'"
+                variant="soft"
+                data-testid="connection-status"
+              >
+                {{ isConnected ? 'Connected' : 'Not connected' }}
+              </UBadge>
+              <UIcon
+                name="i-lucide-chevron-down"
+                class="size-4 text-muted transition-transform"
+                :class="isConnectionPanelOpen && 'rotate-180'"
+              />
+            </span>
+          </button>
+
+          <div
+            v-if="isConnectionPanelOpen"
+            id="telegram-connection-panel"
+            class="grid gap-3 border-t border-muted p-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]"
+          >
+            <UFormField label="Bot token" name="bot-token" required>
+              <UInput
+                v-model="botToken"
+                type="password"
+                autocomplete="off"
+                icon="i-lucide-key-round"
+                placeholder="123456:ABC..."
+              />
+            </UFormField>
+            <UFormField label="Channel or chat" name="chat-id" required>
+              <UInput
+                v-model="chatId"
+                autocomplete="off"
+                icon="i-lucide-at-sign"
+                placeholder="@channelusername"
+              />
+            </UFormField>
+            <div class="flex flex-wrap gap-3 lg:col-span-2">
+              <UCheckbox v-model="disableNotification" label="Silent" />
+              <UCheckbox v-model="protectContent" label="Protect content" />
+              <UCheckbox v-model="isRtl" label="RTL" />
+              <UCheckbox v-model="skipEntityDetection" label="Skip auto entities" />
+            </div>
+            <div class="border-t border-muted pt-3 lg:col-span-2">
+              <UCheckbox
+                v-model="rememberConnection"
+                label="Remember token and channel on this device"
+                description="Stored in this browser's local storage. Avoid this on shared devices."
+              />
+            </div>
           </div>
         </div>
 

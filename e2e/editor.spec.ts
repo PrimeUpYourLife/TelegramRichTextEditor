@@ -12,8 +12,12 @@ test('editor can prepare a Telegram rich message', async ({ page }) => {
   })
 
   await page.goto('/', { waitUntil: 'networkidle' })
+  await expect(page.getByTestId('connection-status')).toHaveText('Not connected')
+  await expect(page.getByLabel('Bot token')).toBeHidden()
+  await page.getByTestId('connection-toggle').click()
   await page.getByLabel('Bot token').fill('123456:abcdefghijklmnopqrstuvwxyz')
   await page.getByLabel('Channel or chat').fill('@channel')
+  await expect(page.getByTestId('connection-status')).toHaveText('Connected')
 
   await page.getByTestId('add-button-row').click()
   await expect(page.getByTestId('inline-button-editor')).toBeVisible()
@@ -62,6 +66,45 @@ test('editor can prepare a Telegram rich message', async ({ page }) => {
       { label: 'Website', url: 'https://telegram.org', icon_custom_emoji_id: '', style: '' }
     ]
   ])
+})
+
+test('connection credentials are saved only when remembering is enabled', async ({ page }) => {
+  await page.goto('/', { waitUntil: 'networkidle' })
+  await page.getByTestId('connection-toggle').click()
+  await page.getByLabel('Bot token').fill('123456:saved-token')
+  await page.getByLabel('Channel or chat').fill('@saved-channel')
+
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('telegram-rich-text-editor:connection'))).toBeNull()
+  await page.getByLabel('Remember token and channel on this device').check()
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('telegram-rich-text-editor:connection'))).toContain('saved-token')
+
+  await page.reload({ waitUntil: 'networkidle' })
+  await expect(page.getByTestId('connection-status')).toHaveText('Connected')
+  await expect(page.getByLabel('Bot token')).toBeHidden()
+  await page.getByTestId('connection-toggle').click()
+  await expect(page.getByLabel('Bot token')).toHaveValue('123456:saved-token')
+  await expect(page.getByLabel('Channel or chat')).toHaveValue('@saved-channel')
+
+  await page.getByLabel('Remember token and channel on this device').uncheck()
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('telegram-rich-text-editor:connection'))).toBeNull()
+})
+
+test('connection status and controls fit a mobile editor viewport', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/', { waitUntil: 'networkidle' })
+
+  const toggle = page.getByTestId('connection-toggle')
+  await expect(toggle).toBeVisible()
+  await expect(page.getByTestId('connection-status')).toHaveText('Not connected')
+
+  const toggleBox = await toggle.boundingBox()
+  expect(toggleBox).not.toBeNull()
+  expect((toggleBox?.x || 0) + (toggleBox?.width || 0)).toBeLessThanOrEqual(390)
+
+  await toggle.click()
+  await expect(page.getByLabel('Bot token')).toBeVisible()
+  await expect(page.getByLabel('Channel or chat')).toBeVisible()
+  await expect(page.getByLabel('Remember token and channel on this device')).toBeVisible()
 })
 
 test('editor restores an automatic local draft after reload', async ({ page }) => {
