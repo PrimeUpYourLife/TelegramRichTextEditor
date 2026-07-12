@@ -250,3 +250,43 @@ test('details body can contain and highlight rich blocks', async ({ page }) => {
   await expect(previewDetails.locator('summary')).toHaveText('Title')
   await expect(previewDetails.locator('h1')).toBeHidden()
 })
+
+test('code and list settings are edited directly on their blocks', async ({ page }) => {
+  await page.goto('/', { waitUntil: 'networkidle' })
+
+  await expect(page.getByText('Insert settings', { exact: true })).toHaveCount(0)
+
+  await page.locator('.ProseMirror h1').hover()
+  await page.getByTestId('block-add-button').click()
+  await page.getByRole('menuitem', { name: 'Code block' }).click()
+
+  const codeBlock = page.locator('.ProseMirror .telegram-code-block')
+  const language = codeBlock.getByLabel('Code language')
+  await expect(language).toHaveValue('')
+  await language.fill('typescript')
+
+  await page.locator('.ProseMirror h1').hover()
+  await page.getByTestId('block-add-button').click()
+  await page.getByRole('menuitem', { name: 'List', exact: true }).click()
+
+  const listBlock = page.locator('.ProseMirror .telegram-list-block').last()
+  const numbered = listBlock.getByLabel('Numbered list')
+  await expect(numbered).not.toBeChecked()
+  await numbered.check()
+  await expect(listBlock.locator('ol')).toBeVisible()
+
+  await page.getByTestId('source-tab').click()
+  await expect(page.getByTestId('source-html')).toHaveValue(/<pre><code class="language-typescript">Write code here<\/code><\/pre>/)
+  await expect(page.getByTestId('source-html')).toHaveValue(/<ol><li><p>List item<\/p><\/li><\/ol>/)
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.getByTestId('preview-tab').click()
+  await expect(codeBlock.getByLabel('Code language')).toBeVisible()
+  await expect(listBlock.getByLabel('Numbered list')).toBeVisible()
+
+  for (const block of [codeBlock, listBlock]) {
+    const box = await block.boundingBox()
+    expect(box?.x).toBeGreaterThanOrEqual(0)
+    expect((box?.x || 0) + (box?.width || 0)).toBeLessThanOrEqual(390)
+  }
+})

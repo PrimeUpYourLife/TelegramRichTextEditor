@@ -1,16 +1,19 @@
 <script setup lang="ts">
 import type { DropdownMenuItem, EditorToolbarItem } from '@nuxt/ui'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
-import { mergeAttributes, Node as TiptapNode } from '@tiptap/core'
+import { mergeAttributes, Node as TiptapNode, type NodeViewRendererProps } from '@tiptap/core'
+import CodeBlock from '@tiptap/extension-code-block'
 import { Details, DetailsContent, DetailsSummary } from '@tiptap/extension-details'
 import FileHandler from '@tiptap/extension-file-handler'
 import Highlight from '@tiptap/extension-highlight'
+import { BulletList, ListItem, OrderedList } from '@tiptap/extension-list'
 import Paragraph from '@tiptap/extension-paragraph'
 import Subscript from '@tiptap/extension-subscript'
 import Superscript from '@tiptap/extension-superscript'
 import { TableKit } from '@tiptap/extension-table'
 import TaskItem from '@tiptap/extension-task-item'
 import TaskList from '@tiptap/extension-task-list'
+import type { Node as ProseMirrorDocumentNode } from '@tiptap/pm/model'
 import type { Transaction } from '@tiptap/pm/state'
 import { useRuntimeConfig } from '#imports'
 import {
@@ -159,15 +162,6 @@ const isSending = ref(false)
 const linkUrl = ref('https://t.me/')
 const linkTitle = ref('')
 const imageUrl = ref('https://telegram.org/example/photo.jpg')
-const codeLanguage = ref('python')
-const orderedStart = ref(3)
-const orderedType = ref('a')
-const orderedReversed = ref(false)
-const explicitListValue = ref(7)
-const explicitListType = ref('i')
-const detailsSummary = ref('Title')
-const detailsContent = ref('Content')
-const detailsOpen = ref(true)
 const activePanel = ref<'preview' | 'source'>('preview')
 const selectedEditorNode = ref<EditorNodeChange | null>(null)
 const activeEditor = ref<unknown>(null)
@@ -822,8 +816,119 @@ const TelegramDetailsContent = DetailsContent.extend({
   }
 })
 
+const TelegramCodeBlock = CodeBlock.extend({
+  addNodeView() {
+    return ({ editor, node, getPos }) => {
+      const dom = document.createElement('div')
+      const toolbar = document.createElement('div')
+      const label = document.createElement('label')
+      const input = document.createElement('input')
+      const pre = document.createElement('pre')
+      const code = document.createElement('code')
+
+      dom.className = 'telegram-code-block'
+      toolbar.className = 'telegram-code-block-toolbar'
+      label.textContent = 'Code'
+      label.htmlFor = `code-language-${crypto.randomUUID()}`
+      input.id = label.htmlFor
+      input.className = 'telegram-code-language'
+      input.placeholder = 'Language (optional)'
+      input.setAttribute('aria-label', 'Code language')
+      input.autocomplete = 'off'
+      toolbar.contentEditable = 'false'
+      toolbar.append(label, input)
+      pre.append(code)
+      dom.append(toolbar, pre)
+
+      const sync = () => {
+        const language = typeof node.attrs.language === 'string' ? node.attrs.language : ''
+        input.value = language
+        code.className = language ? `${this.options.languageClassPrefix}${language}` : ''
+      }
+
+      input.addEventListener('input', () => {
+        if (typeof getPos !== 'function') return
+        const pos = getPos()
+        if (typeof pos !== 'number') return
+
+        editor.view.dispatch(editor.state.tr.setNodeMarkup(pos, undefined, {
+          ...node.attrs,
+          language: input.value.trim() || null
+        }))
+      })
+
+      sync()
+
+      return {
+        dom,
+        contentDOM: code,
+        stopEvent: event => event.target === input,
+        update: (updatedNode) => {
+          if (updatedNode.type.name !== this.name) return false
+          node = updatedNode
+          sync()
+          return true
+        }
+      }
+    }
+  }
+})
+
+const createTelegramListNodeView = (numbered: boolean) => {
+  return ({ editor, getPos }: NodeViewRendererProps) => {
+    const dom = document.createElement('div')
+    const toolbar = document.createElement('label')
+    const label = document.createElement('span')
+    const checkbox = document.createElement('input')
+    const list = document.createElement(numbered ? 'ol' : 'ul')
+
+    dom.className = 'telegram-list-block'
+    toolbar.className = 'telegram-list-toolbar'
+    toolbar.contentEditable = 'false'
+    label.textContent = 'Numbered'
+    checkbox.type = 'checkbox'
+    checkbox.checked = numbered
+    checkbox.setAttribute('aria-label', 'Numbered list')
+    toolbar.append(checkbox, label)
+    dom.append(toolbar, list)
+
+    checkbox.addEventListener('change', () => {
+      if (typeof getPos !== 'function') return
+      const pos = getPos()
+      if (typeof pos !== 'number') return
+
+      const type = editor.schema.nodes[checkbox.checked ? 'orderedList' : 'bulletList']
+      if (!type) return
+      editor.view.dispatch(editor.state.tr.setNodeMarkup(pos, type, checkbox.checked ? { start: 1, type: null } : {}))
+    })
+
+    return {
+      dom,
+      contentDOM: list,
+      stopEvent: (event: Event) => event.target === checkbox,
+      update: (updatedNode: ProseMirrorDocumentNode) => updatedNode.type.name === (numbered ? 'orderedList' : 'bulletList')
+    }
+  }
+}
+
+const TelegramBulletList = BulletList.extend({
+  addNodeView() {
+    return createTelegramListNodeView(false)
+  }
+})
+
+const TelegramOrderedList = OrderedList.extend({
+  addNodeView() {
+    return createTelegramListNodeView(true)
+  }
+})
+
 const editorExtensions = [
   TelegramParagraph,
+  TelegramCodeBlock,
+  TelegramBulletList,
+  TelegramOrderedList,
+  ListItem,
   TelegramImage,
   ImageUploadBlock,
   VideoUploadBlock,
@@ -1147,11 +1252,6 @@ onUnmounted(() => {
 watch(content, saveDraft)
 watch(inlineButtonRows, saveButtonDraft, { deep: true })
 
-const setLink = (editor: unknown) => {
-  if (!linkUrl.value.trim()) return
-  toLooseEditor(editor).chain().focus().extendMarkRange('link').setLink({ href: linkUrl.value.trim() }).run()
-}
-
 const getSelectedText = (editor: unknown) => {
   const looseEditor = toLooseEditor(editor)
   const selection = looseEditor.state?.selection
@@ -1265,15 +1365,11 @@ const findSelectionBlockquote = (position: ResolvedEditorPosition): SelectedBloc
 }
 
 const insertCodeBlock = (editor: unknown) => {
-  insertHtmlAfterBlock(editor, `<pre><code class="language-${escapeAttribute(codeLanguage.value || 'text')}">  print('pre-formatted fixed-width code block')</code></pre>`)
+  insertHtmlAfterBlock(editor, '<pre><code>Write code here</code></pre>')
 }
 
-const insertOrderedList = (editor: unknown) => {
-  insertHtmlAfterBlock(editor, `<ol start="${orderedStart.value}" type="${escapeAttribute(orderedType.value)}"${orderedReversed.value ? ' reversed' : ''}><li>ordered list item</li></ol>`)
-}
-
-const insertExplicitListItem = (editor: unknown) => {
-  insertHtmlAfterBlock(editor, `<ol><li value="${explicitListValue.value}" type="${escapeAttribute(explicitListType.value)}">ordered list item with explicit number</li></ol>`)
+const insertList = (editor: unknown) => {
+  insertHtmlAfterBlock(editor, '<ul><li>List item</li></ul>')
 }
 
 const insertTaskList = (editor: unknown) => {
@@ -1281,7 +1377,7 @@ const insertTaskList = (editor: unknown) => {
 }
 
 const insertDetails = (editor: unknown) => {
-  insertHtmlAfterBlock(editor, `<details${detailsOpen.value ? ' open' : ''}><summary>${escapeHtml(detailsSummary.value || 'Details')}</summary><p>${escapeHtml(detailsContent.value || 'Content')}</p></details>`)
+  insertHtmlAfterBlock(editor, '<details open><summary>Title</summary><p>Content</p></details>')
 }
 
 const moveSelectedBlockIntoDetails = (editor: unknown) => {
@@ -1298,11 +1394,11 @@ const moveSelectedBlockIntoDetails = (editor: unknown) => {
     { from: selectedNode.pos, to: selectedNode.pos + node.nodeSize },
     {
       type: 'details',
-      attrs: { open: detailsOpen.value },
+      attrs: { open: true },
       content: [
         {
           type: 'detailsSummary',
-          content: [{ type: 'text', text: detailsSummary.value || 'Details' }]
+          content: [{ type: 'text', text: 'Title' }]
         },
         {
           type: 'detailsContent',
@@ -1373,14 +1469,9 @@ const getBlockInsertItems = (editor: unknown): DropdownMenuItem[][] => [[
     onSelect: () => insertTaskList(editor)
   },
   {
-    label: 'Ordered list',
-    icon: 'i-lucide-list-ordered',
-    onSelect: () => insertOrderedList(editor)
-  },
-  {
-    label: 'Explicit list item',
-    icon: 'i-lucide-list-plus',
-    onSelect: () => insertExplicitListItem(editor)
+    label: 'List',
+    icon: 'i-lucide-list',
+    onSelect: () => insertList(editor)
   },
   {
     label: 'Details',
@@ -1999,7 +2090,7 @@ const escapeAttribute = (value: string) => {
             v-model="content"
             content-type="html"
             placeholder="Write your Telegram post..."
-            :starter-kit="{ paragraph: false }"
+            :starter-kit="{ paragraph: false, codeBlock: false, bulletList: false, orderedList: false, listItem: false }"
             :extensions="editorExtensions"
             class="min-h-[560px] overflow-visible"
             :ui="{ base: 'min-h-[500px] px-4 py-5 sm:px-12', content: 'max-w-none' }"
@@ -2354,60 +2445,6 @@ const escapeAttribute = (value: string) => {
               rows="22"
               class="w-full resize-y rounded-md bg-default px-3 py-2 font-mono text-sm text-default ring ring-inset ring-accented outline-primary/25 transition-colors focus-visible:outline-3 focus-visible:ring-primary"
             />
-          </div>
-        </div>
-
-        <div class="rounded-lg border border-muted bg-default p-3">
-          <div class="mb-3 flex items-center justify-between">
-            <h2 class="text-sm font-semibold text-highlighted">
-              Insert settings
-            </h2>
-            <UBadge color="neutral" variant="soft">
-              + menu
-            </UBadge>
-          </div>
-
-          <div class="space-y-3">
-            <UFormField label="Link URL">
-              <div class="flex gap-2">
-                <UInput v-model="linkUrl" class="min-w-0 flex-1" size="sm" icon="i-lucide-link" />
-                <UButton size="sm" icon="i-lucide-link-2" variant="soft" :disabled="!activeEditor" @click="setLink(activeEditor)">
-                  Apply
-                </UButton>
-              </div>
-            </UFormField>
-
-            <UFormField label="Image URL">
-              <UInput v-model="imageUrl" size="sm" icon="i-lucide-image" />
-            </UFormField>
-
-            <div class="grid grid-cols-2 gap-2">
-              <UFormField label="Code language">
-                <UInput v-model="codeLanguage" size="sm" icon="i-lucide-square-code" />
-              </UFormField>
-              <UFormField label="List start">
-                <UInputNumber v-model="orderedStart" size="sm" />
-              </UFormField>
-              <UFormField label="List type">
-                <UInput v-model="orderedType" size="sm" />
-              </UFormField>
-              <UFormField label="Explicit value">
-                <UInputNumber v-model="explicitListValue" size="sm" />
-              </UFormField>
-              <UFormField label="Explicit type">
-                <UInput v-model="explicitListType" size="sm" />
-              </UFormField>
-            </div>
-
-            <UCheckbox v-model="orderedReversed" label="Reversed list" />
-
-            <UFormField label="Details summary">
-              <UInput v-model="detailsSummary" size="sm" />
-            </UFormField>
-            <UFormField label="Details content">
-              <UInput v-model="detailsContent" size="sm" />
-            </UFormField>
-            <UCheckbox v-model="detailsOpen" label="Expanded by default" />
           </div>
         </div>
 
