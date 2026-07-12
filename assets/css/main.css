@@ -5,15 +5,51 @@ html {
   background: var(--ui-bg);
 }
 
-.telegram-preview :where(h1, h2, h3, h4, h5, h6) {
-  font-weight: 650;
-  line-height: 1.2;
-  margin-block: 0.75rem 0.35rem;
+.telegram-message-preview {
+  --telegram-accent: #4bb7e9;
+  --telegram-bubble: #182533;
+  --telegram-code-bg: #0e1621;
+  --telegram-code-header: #223346;
+  --telegram-muted: #8293a5;
+  --telegram-quote: #64d8c4;
+  background-color: #0e1621;
+  background-image:
+    radial-gradient(circle at 18% 12%, rgb(75 183 233 / 5%) 0 1px, transparent 1.5px),
+    radial-gradient(circle at 78% 62%, rgb(255 255 255 / 3%) 0 1px, transparent 1.5px);
+  background-size: 34px 34px, 46px 46px;
 }
 
-.telegram-preview h1 { font-size: 1.875rem; }
-.telegram-preview h2 { font-size: 1.5rem; }
-.telegram-preview h3 { font-size: 1.25rem; }
+.telegram-preview {
+  background: var(--telegram-bubble);
+  border-radius: 16px 16px 16px 5px;
+  box-shadow: 0 1px 1px rgb(0 0 0 / 18%);
+  color: #f1f4f7;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 0.94rem;
+  line-height: 1.42;
+  max-width: 36rem;
+  padding: 0.7rem 0.8rem 0.75rem;
+  position: relative;
+}
+
+.telegram-preview::after {
+  border-block-start: 9px solid transparent;
+  border-inline-end: 9px solid var(--telegram-bubble);
+  bottom: 0;
+  content: "";
+  inset-inline-start: -6px;
+  position: absolute;
+}
+
+.telegram-preview :where(h1, h2, h3, h4, h5, h6) {
+  font-weight: 700;
+  line-height: 1.22;
+  margin-block: 0.6rem 0.25rem;
+}
+
+.telegram-preview h1 { font-size: 1.3rem; }
+.telegram-preview h2 { font-size: 1.18rem; }
+.telegram-preview h3 { font-size: 1.08rem; }
 .telegram-preview h4,
 .telegram-preview h5,
 .telegram-preview h6 { font-size: 1.05rem; }
@@ -27,9 +63,11 @@ html {
 }
 
 .telegram-preview blockquote {
-  border-inline-start: 4px solid var(--ui-border-accented);
-  color: var(--ui-text);
-  padding-inline-start: 1rem;
+  background: color-mix(in srgb, var(--telegram-quote) 11%, transparent);
+  border-inline-start: 3px solid var(--telegram-quote);
+  border-radius: 4px 9px 9px 4px;
+  color: #eef5f6;
+  padding: 0.35rem 0.65rem;
 }
 
 .telegram-preview blockquote :where(p, ul, ol, blockquote, pre) {
@@ -37,7 +75,7 @@ html {
 }
 
 .telegram-preview blockquote cite {
-  color: var(--ui-text-muted);
+  color: var(--telegram-quote);
   display: block;
   font-size: 0.88em;
   font-style: normal;
@@ -53,28 +91,38 @@ html {
 
 .telegram-preview blockquote blockquote {
   border-inline-start-width: 3px;
-  color: var(--ui-text-muted);
+  color: #b9c8d4;
   font-style: italic;
 }
 
 .telegram-preview code {
-  background: var(--ui-bg-elevated);
-  border-radius: 4px;
+  background: #3a4755;
+  border-radius: 6px;
+  color: #f1f4f7;
   font-size: 0.9em;
   padding: 0.12rem 0.28rem;
 }
 
 .telegram-preview pre {
-  background: var(--ui-bg-elevated);
-  border: 1px solid var(--ui-border-muted);
-  border-radius: 8px;
+  background: var(--telegram-code-bg);
+  border: 0;
+  border-radius: 10px;
+  box-shadow: inset 3px 0 var(--telegram-accent);
+  color: #c9d8e3;
   overflow: auto;
-  padding: 1rem;
+  padding: 0.75rem 0.8rem 0.75rem 0.95rem;
 }
 
 .telegram-preview pre code {
   background: transparent;
+  border-radius: 0;
+  color: inherit;
+  display: block;
+  font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  font-size: 0.86rem;
+  line-height: 1.5;
   padding: 0;
+  white-space: pre-wrap;
 }
 
 .telegram-preview table {
@@ -93,20 +141,20 @@ html {
 }
 
 .telegram-preview :where(img, video) {
-  border-radius: 8px;
+  border-radius: 10px;
   display: block;
   max-width: 100%;
 }
 
 .telegram-preview figcaption {
-  color: var(--ui-text-muted);
+  color: #d8e0e7;
   font-size: 0.9rem;
   line-height: 1.45;
   margin-block-start: 0.45rem;
 }
 
 .telegram-preview figcaption cite {
-  color: var(--ui-text-dimmed);
+  color: var(--telegram-muted);
   display: block;
   font-size: 0.86em;
   font-style: normal;
@@ -118,13 +166,38 @@ html {
 }
 
 .telegram-preview details {
-  border-inline-start: 3px solid var(--ui-border-accented);
-  padding-inline-start: 0.9rem;
+  border-block: 1px solid rgb(130 147 165 / 18%);
+  padding-block: 0.1rem;
 }
 
 .telegram-preview summary {
+  align-items: center;
+  color: #f1f4f7;
   cursor: pointer;
+  display: flex;
   font-weight: 650;
+  gap: 0.5rem;
+  list-style: none;
+  min-height: 2.5rem;
+}
+
+.telegram-preview summary::-webkit-details-marker {
+  display: none;
+}
+
+.telegram-preview summary::before {
+  border-block-end: 2px solid var(--telegram-muted);
+  border-inline-end: 2px solid var(--telegram-muted);
+  content: "";
+  height: 0.55rem;
+  margin-inline: 0.2rem 0.15rem;
+  transform: rotate(-45deg);
+  transition: transform 140ms ease;
+  width: 0.55rem;
+}
+
+.telegram-preview details[open] > summary::before {
+  transform: rotate(45deg) translate(-2px, -2px);
 }
 
 .telegram-keyboard-preview {
@@ -133,9 +206,8 @@ html {
 }
 
 .telegram-preview-keyboard {
-  border-top: 1px solid var(--ui-border-muted);
-  margin-block-start: 1rem;
-  padding-block-start: 0.5rem;
+  margin-block-start: 0.3rem;
+  max-width: 36rem;
 }
 
 .telegram-keyboard-row {
@@ -147,9 +219,9 @@ html {
 
 .telegram-keyboard-button {
   align-items: center;
-  background: #2f3e4c;
+  background: #253545;
   border: 0;
-  border-radius: 10px;
+  border-radius: 8px;
   box-shadow: inset 0 1px rgb(255 255 255 / 5%);
   color: #fff;
   display: inline-flex;
@@ -157,7 +229,7 @@ html {
   font-weight: 650;
   justify-content: center;
   line-height: 1.25;
-  min-height: 2.75rem;
+  min-height: 2.35rem;
   min-width: 0;
   overflow-wrap: anywhere;
   padding: 0.65rem 0.75rem;
@@ -272,9 +344,35 @@ html {
 }
 
 .telegram-preview details[open] > :not(summary) {
-  background: color-mix(in srgb, var(--ui-primary) 5%, transparent);
-  margin-inline-start: -0.25rem;
-  padding-inline: 0.25rem;
+  margin-inline-start: 1.5rem;
+}
+
+html.light .telegram-message-preview {
+  --telegram-bubble: #ffffff;
+  --telegram-code-bg: #f1f3f5;
+  background-color: #9ec6df;
+}
+
+html.light .telegram-preview {
+  color: #182533;
+}
+
+html.light .telegram-preview :where(blockquote, summary) {
+  color: #182533;
+}
+
+html.light .telegram-preview code {
+  background: #e4e8ec;
+  color: #182533;
+}
+
+html.light .telegram-preview pre {
+  color: #263746;
+}
+
+html.light .telegram-preview pre code {
+  background: transparent;
+  color: inherit;
 }
 
 .ProseMirror div[data-type="details"] {

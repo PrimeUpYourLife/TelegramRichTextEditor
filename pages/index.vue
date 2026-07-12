@@ -2296,7 +2296,7 @@ const escapeAttribute = (value: string) => {
           <div
             v-if="activePanel === 'preview'"
             data-testid="message-preview"
-            class="max-h-[720px] overflow-auto p-4"
+            class="telegram-message-preview max-h-[720px] overflow-auto p-4"
           >
             <!-- eslint-disable-next-line vue/no-v-html -- sanitized by prepareTelegramHtml before rendering -->
             <div class="telegram-preview" v-html="telegramHtml.html" />
