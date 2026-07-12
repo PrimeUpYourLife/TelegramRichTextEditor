@@ -62,6 +62,31 @@ html {
   padding-inline-start: 1.4rem;
 }
 
+.telegram-preview ul {
+  list-style-type: disc;
+}
+
+.telegram-preview ol {
+  list-style-type: decimal;
+}
+
+.telegram-preview ul ul {
+  list-style-type: circle;
+}
+
+.telegram-preview ul ul ul {
+  list-style-type: square;
+}
+
+.telegram-preview li {
+  display: list-item;
+  padding-inline-start: 0.15rem;
+}
+
+.telegram-preview li::marker {
+  color: currentColor;
+}
+
 .telegram-preview blockquote {
   background: color-mix(in srgb, var(--telegram-quote) 11%, transparent);
   border-inline-start: 3px solid var(--telegram-quote);
