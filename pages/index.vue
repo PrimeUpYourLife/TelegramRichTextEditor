@@ -14,7 +14,7 @@ import { TableKit } from '@tiptap/extension-table'
 import TaskItem from '@tiptap/extension-task-item'
 import TaskList from '@tiptap/extension-task-list'
 import type { Node as ProseMirrorDocumentNode } from '@tiptap/pm/model'
-import type { Transaction } from '@tiptap/pm/state'
+import { NodeSelection, type Transaction } from '@tiptap/pm/state'
 import { useRuntimeConfig } from '#imports'
 import {
   buildInlineKeyboardMarkup,
@@ -165,6 +165,9 @@ const isSending = ref(false)
 const linkUrl = ref('https://t.me/')
 const linkTitle = ref('')
 const imageUrl = ref('https://telegram.org/example/photo.jpg')
+const mapLatitude = ref('59.3293')
+const mapLongitude = ref('18.0686')
+const mapZoom = ref('12')
 const activePanel = ref<'preview' | 'source'>('preview')
 const selectedEditorNode = ref<EditorNodeChange | null>(null)
 const activeEditor = ref<unknown>(null)
@@ -353,6 +356,23 @@ const canSend = computed(() => {
   return Boolean(botToken.value && chatId.value && telegramHtml.value.html && telegramHtml.value.errors.length === 0 && !inlineKeyboardIssue.value && !isSending.value)
 })
 const isConnected = computed(() => Boolean(botToken.value.trim() && chatId.value.trim()))
+const mapValuesValid = computed(() => {
+  if (!mapLatitude.value.trim() || !mapLongitude.value.trim() || !mapZoom.value.trim()) return false
+
+  const latitude = Number(mapLatitude.value)
+  const longitude = Number(mapLongitude.value)
+  const zoom = Number(mapZoom.value)
+
+  return Number.isFinite(latitude)
+    && latitude >= -90
+    && latitude <= 90
+    && Number.isFinite(longitude)
+    && longitude >= -180
+    && longitude <= 180
+    && Number.isFinite(zoom)
+    && zoom >= 0
+    && zoom <= 24
+})
 
 const uploadImage = async (file: File) => {
   const body = new FormData()
@@ -798,6 +818,15 @@ const TelegramMap = TiptapNode.create({
         if (typeof pos !== 'number') return
         const detail = (event as CustomEvent<Pick<TelegramMapAttrs, 'lat' | 'long' | 'zoom'>>).detail
         editor.view.dispatch(editor.state.tr.setNodeMarkup(pos, undefined, { ...node.attrs, ...detail }))
+      })
+
+      map.addEventListener('click', () => {
+        if (typeof getPos !== 'function') return
+        const pos = getPos()
+        if (typeof pos !== 'number') return
+
+        editor.view.dispatch(editor.state.tr.setSelection(NodeSelection.create(editor.state.doc, pos)))
+        editor.view.focus()
       })
 
       sync()
@@ -1858,6 +1887,59 @@ const shouldShowTableToolbar = ({ editor, view }: ToolbarShouldShowArgs) => {
   return view.hasFocus() && Boolean(toLooseEditor(editor).isActive?.('table'))
 }
 
+const getSelectedMapRange = (editor: unknown) => {
+  const looseEditor = toLooseEditor(editor)
+  const pos = looseEditor.state?.selection.from
+  if (pos === undefined) return null
+
+  const node = looseEditor.state?.doc.nodeAt(pos)
+  if (node?.type?.name !== 'telegramMap' || !node.nodeSize) return null
+
+  return { node, from: pos, to: pos + node.nodeSize }
+}
+
+const syncMapEditorFields = (editor: unknown) => {
+  const attrs = getSelectedMapRange(editor)?.node.attrs
+  if (!attrs) return
+
+  mapLatitude.value = String(attrs.lat)
+  mapLongitude.value = String(attrs.long)
+  mapZoom.value = String(attrs.zoom)
+}
+
+const applySelectedMapValues = (editor: unknown) => {
+  if (!mapValuesValid.value) return
+
+  toLooseEditor(editor).chain().focus().updateAttributes('telegramMap', {
+    lat: Number(mapLatitude.value),
+    long: Number(mapLongitude.value),
+    zoom: Number(mapZoom.value)
+  }).run()
+}
+
+const deleteSelectedMap = (editor: unknown) => {
+  const range = getSelectedMapRange(editor)
+  if (!range) return
+
+  toLooseEditor(editor).chain().focus().deleteRange({ from: range.from, to: range.to }).run()
+}
+
+const shouldShowMapToolbar = ({ editor, view }: ToolbarShouldShowArgs) => {
+  return view.hasFocus() && Boolean(toLooseEditor(editor).isActive?.('telegramMap'))
+}
+
+const getMapToolbarItems = (editor: unknown): EditorToolbarItem[][] => [[
+  {
+    slot: 'mapEditor'
+  },
+  {
+    icon: 'i-lucide-trash',
+    tooltip: { text: 'Delete map' },
+    color: 'error',
+    onClick: () => deleteSelectedMap(editor)
+  }
+]]
+
 const getImageToolbarItems = (editor: unknown): EditorToolbarItem[][] => [[
   {
     icon: 'i-lucide-download',
@@ -2378,6 +2460,95 @@ const escapeAttribute = (value: string) => {
               layout="bubble"
               :should-show="shouldShowTableToolbar"
             />
+
+            <UEditorToolbar
+              :editor="editor"
+              :items="getMapToolbarItems(editor)"
+              layout="bubble"
+              :should-show="shouldShowMapToolbar"
+            >
+              <template #mapEditor>
+                <UPopover
+                  :modal="false"
+                  :content="{ align: 'center', side: 'bottom', sideOffset: 8 }"
+                  :ui="{ content: 'w-72 p-3' }"
+                  @update:open="(open: boolean) => open && syncMapEditorFields(editor)"
+                >
+                  <UTooltip text="Map location and zoom">
+                    <UButton
+                      data-testid="map-settings-button"
+                      icon="i-lucide-map-pin"
+                      color="neutral"
+                      variant="ghost"
+                      size="sm"
+                    />
+                  </UTooltip>
+
+                  <template #content="{ close }">
+                    <div class="space-y-3" data-testid="map-settings-popover">
+                      <div class="grid grid-cols-2 gap-2">
+                        <UFormField label="Latitude">
+                          <UInput
+                            v-model="mapLatitude"
+                            data-testid="map-latitude-input"
+                            type="number"
+                            inputmode="decimal"
+                            min="-90"
+                            max="90"
+                            step="any"
+                            size="sm"
+                            @keydown.enter.prevent="() => { applySelectedMapValues(editor); if (mapValuesValid) close() }"
+                          />
+                        </UFormField>
+                        <UFormField label="Longitude">
+                          <UInput
+                            v-model="mapLongitude"
+                            data-testid="map-longitude-input"
+                            type="number"
+                            inputmode="decimal"
+                            min="-180"
+                            max="180"
+                            step="any"
+                            size="sm"
+                            @keydown.enter.prevent="() => { applySelectedMapValues(editor); if (mapValuesValid) close() }"
+                          />
+                        </UFormField>
+                      </div>
+
+                      <UFormField label="Zoom" description="Use a value from 0 to 24.">
+                        <UInput
+                          v-model="mapZoom"
+                          data-testid="map-zoom-input"
+                          type="number"
+                          inputmode="decimal"
+                          min="0"
+                          max="24"
+                          step="0.1"
+                          size="sm"
+                          @keydown.enter.prevent="() => { applySelectedMapValues(editor); if (mapValuesValid) close() }"
+                        />
+                      </UFormField>
+
+                      <p v-if="!mapValuesValid" class="text-xs text-error">
+                        Enter a latitude from -90 to 90, longitude from -180 to 180, and zoom from 0 to 24.
+                      </p>
+
+                      <div class="flex justify-end">
+                        <UButton
+                          data-testid="apply-map-settings"
+                          icon="i-lucide-check"
+                          size="sm"
+                          :disabled="!mapValuesValid"
+                          @click="() => { applySelectedMapValues(editor); close() }"
+                        >
+                          Apply
+                        </UButton>
+                      </div>
+                    </div>
+                  </template>
+                </UPopover>
+              </template>
+            </UEditorToolbar>
 
             <UEditorDragHandle
               v-slot="{ ui, onClick }"

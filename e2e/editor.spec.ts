@@ -206,11 +206,22 @@ test('map block renders with OpenFreeMap in the editor and preview', async ({ pa
   await expect(editorMap).toHaveAttribute('lat', '59.3293')
   await expect(editorMap.locator('canvas')).toBeVisible()
 
+  await editorMap.click({ position: { x: 20, y: 20 } })
+  await page.getByTestId('map-settings-button').click()
+  await page.getByTestId('map-latitude-input').fill('40.7128')
+  await page.getByTestId('map-longitude-input').fill('-74.006')
+  await page.getByTestId('map-zoom-input').fill('10.5')
+  await page.getByTestId('apply-map-settings').click()
+
+  await expect(editorMap).toHaveAttribute('lat', '40.7128')
+  await expect(editorMap).toHaveAttribute('long', '-74.006')
+  await expect(editorMap).toHaveAttribute('zoom', '10.5')
+
   await page.setViewportSize({ width: 390, height: 844 })
   await expect(editorMap).toHaveCSS('max-width', '100%')
 
   await page.getByTestId('source-tab').click()
-  await expect(page.getByTestId('source-html')).toHaveValue(/<tg-map lat="59.3293" long="18.0686" zoom="12" width="650" height="360"><\/tg-map>/)
+  await expect(page.getByTestId('source-html')).toHaveValue(/<tg-map lat="40.7128" long="-74.006" zoom="10.5" width="650" height="360"><\/tg-map>/)
 
   await page.getByTestId('preview-tab').click()
   const previewMap = page.getByTestId('message-preview').locator('tg-map')
