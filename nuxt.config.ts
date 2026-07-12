@@ -1,7 +1,7 @@
 export default defineNuxtConfig({
   compatibilityDate: '2026-07-01',
   modules: ['@nuxt/ui', '@nuxt/eslint'],
-  css: ['~/assets/css/main.css'],
+  css: ['maplibre-gl/dist/maplibre-gl.css', '~/assets/css/main.css'],
   devtools: { enabled: true },
   runtimeConfig: {
     appPassword: process.env.NUXT_APP_PASSWORD || '',

@@ -171,6 +171,32 @@ html {
   max-width: 100%;
 }
 
+tg-map {
+  border-radius: 10px;
+  display: block;
+  margin-block: 0.85rem;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.ProseMirror .telegram-map-node {
+  cursor: grab;
+  outline: 0 solid transparent;
+  transition: box-shadow 160ms ease;
+}
+
+.ProseMirror .telegram-map-node:active {
+  cursor: grabbing;
+}
+
+.ProseMirror .telegram-map-node.is-selected {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ui-primary) 32%, transparent);
+}
+
+.telegram-preview tg-map {
+  margin-inline: auto;
+}
+
 .telegram-preview figcaption {
   color: #d8e0e7;
   font-size: 0.9rem;

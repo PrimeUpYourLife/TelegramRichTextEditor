@@ -746,6 +746,78 @@ const TelegramImage = TiptapNode.create({
   }
 })
 
+type TelegramMapAttrs = {
+  lat: number
+  long: number
+  zoom: number
+  width: number
+  height: number
+}
+
+const TelegramMap = TiptapNode.create({
+  name: 'telegramMap',
+  group: 'block',
+  atom: true,
+  selectable: true,
+  draggable: true,
+
+  addAttributes() {
+    return {
+      lat: { default: 59.3293 },
+      long: { default: 18.0686 },
+      zoom: { default: 12 },
+      width: { default: 650 },
+      height: { default: 360 }
+    }
+  },
+
+  parseHTML() {
+    return [{ tag: 'tg-map' }]
+  },
+
+  renderHTML({ HTMLAttributes }) {
+    return ['tg-map', mergeAttributes(HTMLAttributes)]
+  },
+
+  addNodeView() {
+    return ({ editor, node, getPos }) => {
+      const map = document.createElement('tg-map')
+      map.className = 'telegram-map-node'
+      map.contentEditable = 'false'
+
+      const sync = () => {
+        const attrs = node.attrs as TelegramMapAttrs
+        for (const name of ['lat', 'long', 'zoom', 'width', 'height'] as const) {
+          map.setAttribute(name, String(attrs[name]))
+        }
+      }
+
+      map.addEventListener('telegram-map-change', (event) => {
+        if (typeof getPos !== 'function') return
+        const pos = getPos()
+        if (typeof pos !== 'number') return
+        const detail = (event as CustomEvent<Pick<TelegramMapAttrs, 'lat' | 'long' | 'zoom'>>).detail
+        editor.view.dispatch(editor.state.tr.setNodeMarkup(pos, undefined, { ...node.attrs, ...detail }))
+      })
+
+      sync()
+      return {
+        dom: map,
+        ignoreMutation: () => true,
+        stopEvent: () => true,
+        update: (updatedNode) => {
+          if (updatedNode.type.name !== this.name) return false
+          node = updatedNode
+          sync()
+          return true
+        },
+        selectNode: () => map.classList.add('is-selected'),
+        deselectNode: () => map.classList.remove('is-selected')
+      }
+    }
+  }
+})
+
 const ImageUploadBlock = TiptapNode.create({
   name: 'imageUploadBlock',
   group: 'block',
@@ -968,6 +1040,7 @@ const editorExtensions = [
   TelegramOrderedList,
   ListItem,
   TelegramImage,
+  TelegramMap,
   ImageUploadBlock,
   VideoUploadBlock,
   Highlight.configure({ multicolor: false }),
@@ -1076,6 +1149,18 @@ const insertVideoUploadBlock = (editor: unknown) => {
   }
 
   looseEditor.chain().focus().insertContentAt(insertPosition, node).run()
+}
+
+const insertMap = (editor: unknown) => {
+  const node = {
+    type: 'telegramMap',
+    attrs: { lat: 59.3293, long: 18.0686, zoom: 12, width: 650, height: 360 }
+  }
+  const looseEditor = toLooseEditor(editor)
+  const insertPosition = getBlockInsertPosition(editor)
+  const chain = looseEditor.chain().focus()
+  if (insertPosition === undefined) chain.insertContent(node).run()
+  else chain.insertContentAt(insertPosition, node).run()
 }
 
 const escapeRegExp = (value: string) => {
@@ -1502,6 +1587,11 @@ const getBlockInsertItems = (editor: unknown): DropdownMenuItem[][] => [[
     label: 'Video',
     icon: 'i-lucide-video',
     onSelect: () => insertVideoUploadBlock(editor)
+  },
+  {
+    label: 'Map',
+    icon: 'i-lucide-map',
+    onSelect: () => insertMap(editor)
   },
   {
     label: 'Checklist',

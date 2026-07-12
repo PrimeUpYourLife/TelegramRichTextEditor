@@ -194,6 +194,30 @@ test('image block opens an upload target from the add menu', async ({ page }) =>
   await expect(page.getByTestId('source-html')).toHaveValue(/<figure><img src="https:\/\/example\.com\/uploads\/editor-image\.png" tg-spoiler ?\/?><figcaption>Photo caption<cite>Photo credit<\/cite><\/figcaption><\/figure>/)
 })
 
+test('map block renders with OpenFreeMap in the editor and preview', async ({ page }) => {
+  await page.goto('/', { waitUntil: 'networkidle' })
+
+  await page.locator('.ProseMirror h1').hover()
+  await page.getByTestId('block-add-button').click()
+  await page.getByRole('menuitem', { name: 'Map' }).click()
+
+  const editorMap = page.locator('.ProseMirror tg-map')
+  await expect(editorMap).toBeVisible()
+  await expect(editorMap).toHaveAttribute('lat', '59.3293')
+  await expect(editorMap.locator('canvas')).toBeVisible()
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(editorMap).toHaveCSS('max-width', '100%')
+
+  await page.getByTestId('source-tab').click()
+  await expect(page.getByTestId('source-html')).toHaveValue(/<tg-map lat="59.3293" long="18.0686" zoom="12" width="650" height="360"><\/tg-map>/)
+
+  await page.getByTestId('preview-tab').click()
+  const previewMap = page.getByTestId('message-preview').locator('tg-map')
+  await expect(previewMap).toBeVisible()
+  await expect(previewMap.locator('canvas')).toBeVisible()
+})
+
 test('gif uploads are inserted as Telegram video animations', async ({ page }) => {
   await page.route('**/api/uploads/image', async (route) => {
     await route.fulfill({
