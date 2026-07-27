@@ -15,7 +15,7 @@
     "typecheck": "nuxt typecheck"
   },
   "dependencies": {
-    "@iconify-json/lucide": "^1.2.116",
+    "@iconify-json/lucide": "^1.2.120",
     "@nuxt/ui": "^4.9.0",
     "@tiptap/core": "^3.27.3",
     "@tiptap/extension-code-block": "^3.27.3",
