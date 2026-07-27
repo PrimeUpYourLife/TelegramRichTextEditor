@@ -114,6 +114,19 @@ html {
   font-size: 0.88em;
 }
 
+.ProseMirror footer {
+  border-top: 1px solid var(--ui-border);
+  color: var(--ui-text-muted);
+  margin-top: 1.5rem;
+  padding-top: 0.75rem;
+}
+
+.ProseMirror hr {
+  border: 0;
+  border-top: 1px solid var(--ui-border);
+  margin: 1.5rem 0;
+}
+
 .telegram-preview blockquote blockquote {
   border-inline-start-width: 3px;
   color: #b9c8d4;

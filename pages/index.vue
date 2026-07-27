@@ -501,6 +501,35 @@ const TelegramParagraph = Paragraph.extend({
   }
 })
 
+const TelegramFooter = TiptapNode.create({
+  name: 'telegramFooter',
+  group: 'block',
+  content: 'block+',
+  defining: true,
+
+  parseHTML() {
+    return [{ tag: 'footer' }]
+  },
+
+  renderHTML({ HTMLAttributes }) {
+    return ['footer', mergeAttributes(HTMLAttributes), 0]
+  }
+})
+
+const TelegramHorizontalRule = TiptapNode.create({
+  name: 'telegramHorizontalRule',
+  group: 'block',
+  atom: true,
+
+  parseHTML() {
+    return [{ tag: 'hr' }]
+  },
+
+  renderHTML({ HTMLAttributes }) {
+    return ['hr', mergeAttributes(HTMLAttributes)]
+  }
+})
+
 type TelegramImageAttrs = {
   src: string
   alt?: string | null
@@ -1060,6 +1089,8 @@ const TelegramOrderedList = OrderedList.extend({
 
 const editorExtensions = [
   TelegramParagraph,
+  TelegramFooter,
+  TelegramHorizontalRule,
   TelegramCodeBlock,
   TelegramBulletList,
   TelegramOrderedList,
@@ -1597,6 +1628,16 @@ const getBlockInsertItems = (editor: unknown): DropdownMenuItem[][] => [[
     label: 'Code block',
     icon: 'i-lucide-code-xml',
     onSelect: () => insertCodeBlock(editor)
+  },
+  {
+    label: 'Footer',
+    icon: 'i-lucide-panel-bottom',
+    onSelect: () => insertHtmlAfterBlock(editor, '<footer><p>Footer text</p></footer>')
+  },
+  {
+    label: 'Horizontal rule',
+    icon: 'i-lucide-minus',
+    onSelect: () => insertHtmlAfterBlock(editor, '<hr>')
   }
 ], [
   {
@@ -2337,7 +2378,7 @@ const escapeAttribute = (value: string) => {
             v-model="content"
             content-type="html"
             placeholder="Write your Telegram post..."
-            :starter-kit="{ paragraph: false, codeBlock: false, bulletList: false, orderedList: false, listItem: false }"
+            :starter-kit="{ paragraph: false, horizontalRule: false, codeBlock: false, bulletList: false, orderedList: false, listItem: false }"
             :extensions="editorExtensions"
             class="min-h-[560px] overflow-visible"
             :ui="{ base: 'min-h-[500px] px-4 py-5 sm:px-12', content: 'max-w-none' }"

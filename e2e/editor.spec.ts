@@ -142,6 +142,26 @@ test('theme toggle switches and persists dark mode', async ({ page }) => {
   await expect(page.locator('html')).toHaveClass(/dark/)
 })
 
+test('footer and horizontal rule blocks can be inserted and exported', async ({ page }) => {
+  await page.goto('/', { waitUntil: 'networkidle' })
+
+  await page.locator('.ProseMirror h1').hover()
+  await page.getByTestId('block-add-button').click()
+  await page.getByRole('menuitem', { name: 'Footer' }).click()
+
+  await expect(page.locator('.ProseMirror footer')).toContainText('Footer text')
+
+  await page.locator('.ProseMirror footer').hover()
+  await page.getByTestId('block-add-button').click()
+  await page.getByRole('menuitem', { name: 'Horizontal rule' }).click()
+
+  await expect(page.locator('.ProseMirror hr')).toBeVisible()
+
+  await page.getByTestId('source-tab').click()
+  await expect(page.getByTestId('source-html')).toHaveValue(/<footer><p>Footer text<\/p><\/footer>/)
+  await expect(page.getByTestId('source-html')).toHaveValue(/<hr\s*\/?>/)
+})
+
 test('image block opens an upload target from the add menu', async ({ page }) => {
   await page.route('**/api/uploads/image', async (route) => {
     await route.fulfill({

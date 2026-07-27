@@ -9,6 +9,7 @@ describe('prepareTelegramHtml', () => {
       <a href="https://t.me/">inline URL</a>
       <h1>Heading 1</h1><h6>Heading 6</h6><p>Paragraph text</p>
       <pre><code class="language-python">print('ok')</code></pre><hr/>
+      <footer><p>Footer text</p></footer>
       <ul><li>unordered list item</li></ul>
       <ol start="3" type="a" reversed><li>ordered list item</li></ol>
       <blockquote>Quote<br>More<cite>The Author</cite></blockquote>
@@ -24,6 +25,8 @@ describe('prepareTelegramHtml', () => {
     expect(result.html).toContain('<u>underlined</u>')
     expect(result.html).toContain('<s>strike</s>')
     expect(result.html).toContain('<code class="language-python">')
+    expect(result.html).toContain('<hr />')
+    expect(result.html).toContain('<footer><p>Footer text</p></footer>')
     expect(result.html).toContain('<ol start="3" type="a" reversed>')
     expect(result.html).toContain('<cite>The Author</cite>')
     expect(result.html).toContain('<img src="https://telegram.org/example/photo.jpg" />')
