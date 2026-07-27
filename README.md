@@ -12,8 +12,6 @@ The editor roadmap includes support for these Telegram rich content components:
 - `<tg-reference>`
 - `<aside>`
 - `<audio>`
-- `<video>`
-- `<tg-map>`
 - `<footer>`
 - `<hr>`
 
