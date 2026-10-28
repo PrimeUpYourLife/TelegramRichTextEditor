@@ -31,6 +31,7 @@ Keep changes focused on preserving Telegram compatibility and the existing Nuxt 
 - `nuxt.config.ts`: Nuxt modules, runtime config, TypeScript strictness, and Vite optimization entries for editor dependencies.
 - `utils/telegramHtml.ts`: Telegram HTML normalization, sanitization, warning generation, and validation.
 - `utils/telegramApi.ts`: Bot token validation, Telegram request payload construction, and API error normalization.
+- `utils/incidentPreview.ts`: validates Context Platform delivery previews and escapes incident text through the shared Telegram HTML pipeline; never sends.
 - `utils/uploads.ts`: Upload MIME validation, extension mapping, public URL construction, and public HTTPS checks.
 - `server/api/telegram/send-rich-message.post.ts`: Server endpoint that validates and forwards rich messages to Telegram.
 - `server/api/uploads/image.post.ts`: Multipart image upload endpoint.
@@ -129,6 +130,17 @@ Important requirements:
 - When changing supported tags, attributes, transforms, or media validation, add unit tests that cover both allowed and rejected cases.
 
 ## Code Change Requirements
+
+Use `corepack pnpm` for the pinned package-manager version. Route extension-specific
+template commands through the existing typed editor helpers, such as
+`removeSelectedLink`, to keep Nuxt UI slot command types compatible.
+The operator requires Railway-hosted browsers for E2E. Set `NEATOS_PLAYWRIGHT_WS`
+and `NEATOS_PLAYWRIGHT_TOKEN`; `playwright.config.ts` connects remotely and exposes
+only the local production test server on port 3000. Do not launch a local browser.
+Nuxt UI's Tiptap peers and direct extensions are pinned as one 3.32.0 release
+cohort, with y-tiptap 3.0.10. Preserve that cohort when updating editor dependencies.
+The pnpm configuration explicitly denies dependency build scripts already proven
+unnecessary by local checks; do not silently grant new install-script permissions.
 
 - Use TypeScript and preserve strict type checking.
 - Prefer existing utilities and patterns over introducing new abstractions.
