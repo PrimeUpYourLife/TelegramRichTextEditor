@@ -1,0 +1,29 @@
+# cost-policy: GITHUB-ZERO-COST-001
+name: Editor source checks
+on:
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  source:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: [self-hosted, linux, botify-linux]
+    timeout-minutes: 30
+    env:
+      PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Validate locked dependencies, lint, types, unit tests and build
+        run: |
+          node -e "if (process.versions.node.split('.')[0] !== '24') throw new Error('Node 24 required')"
+          corepack pnpm install --frozen-lockfile --ignore-scripts
+          corepack pnpm exec nuxt prepare
+          corepack pnpm lint
+          corepack pnpm typecheck
+          corepack pnpm test
+          corepack pnpm build
+      # Browser acceptance uses the separately authenticated Railway browser
+      # service. This credential-isolated workflow neither installs nor starts it.

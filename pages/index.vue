@@ -2405,7 +2405,7 @@ const escapeAttribute = (value: string) => {
                   <UButton icon="i-lucide-superscript" color="neutral" variant="ghost" size="sm" @click="runEditorAction(() => editor.chain().focus().toggleSuperscript().run())" />
                 </UTooltip>
                 <UTooltip text="Remove link">
-                  <UButton icon="i-lucide-unlink" color="neutral" variant="ghost" size="sm" @click="runEditorAction(() => editor.chain().focus().unsetLink().run())" />
+                  <UButton icon="i-lucide-unlink" color="neutral" variant="ghost" size="sm" @click="runEditorAction(() => removeSelectedLink(editor))" />
                 </UTooltip>
               </div>
             </div>
@@ -2786,8 +2786,8 @@ const escapeAttribute = (value: string) => {
 
                 <UFormField label="URL">
                   <UInput
-                    :model-value="selectedInlineButton.button.url"
-                    :data-testid="`inline-button-url-${selectedInlineButton.rowIndex}-${selectedInlineButton.buttonIndex}`"
+                    :model-value="selectedInlineButton?.button.url ?? ''"
+                    :data-testid="`inline-button-url-${selectedInlineButton?.rowIndex}-${selectedInlineButton?.buttonIndex}`"
                     icon="i-lucide-link"
                     placeholder="https://example.com"
                     @update:model-value="setInlineButtonUrl(selectedInlineButton.button, String($event))"
@@ -2796,8 +2796,8 @@ const escapeAttribute = (value: string) => {
 
                 <UFormField label="Emoji ID" hint="Optional">
                   <UInput
-                    :model-value="selectedInlineButton.button.icon_custom_emoji_id"
-                    :data-testid="`inline-button-emoji-${selectedInlineButton.rowIndex}-${selectedInlineButton.buttonIndex}`"
+                    :model-value="selectedInlineButton?.button.icon_custom_emoji_id ?? ''"
+                    :data-testid="`inline-button-emoji-${selectedInlineButton?.rowIndex}-${selectedInlineButton?.buttonIndex}`"
                     icon="i-lucide-smile"
                     placeholder="5368324170671202286"
                     @update:model-value="setInlineButtonEmoji(selectedInlineButton.button, String($event))"
