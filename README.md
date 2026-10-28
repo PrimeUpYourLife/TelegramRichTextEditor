@@ -1,5 +1,12 @@
 # TelegramRichTextEditor
 
+Pull requests use the read-only `source-checks.yml` workflow on the approved
+Linux runner for locked installation, lint, type checks, all unit tests and the
+production build. Browser acceptance runs separately through the authenticated
+Railway browser service; the source gate does not install or launch Chromium.
+The known low dependency advisory remains tracked in issue #30; source checks
+do not imply a zero-advisory audit.
+
 ## Planned rich content components
 
 The editor roadmap includes support for these Telegram rich content components:

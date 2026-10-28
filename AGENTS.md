@@ -213,6 +213,12 @@ Rules:
 
 ## MCP Servers
 
+`.github/workflows/source-checks.yml` runs the full non-browser validation on
+the approved Linux runner with no secrets. It uses pinned pnpm and does not
+download or launch browser binaries. Remote browser acceptance needs its own
+authenticated Railway receipt. Dependency audit findings retain their issue
+and severity; a successful build does not clear issue #30.
+
 ### Required MCP Connections
 
 - `railway`: app hosting, deployments, deployment health, and infrastructure troubleshooting.
