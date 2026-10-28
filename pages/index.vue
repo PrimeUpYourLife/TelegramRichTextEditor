@@ -2405,7 +2405,7 @@ const escapeAttribute = (value: string) => {
                   <UButton icon="i-lucide-superscript" color="neutral" variant="ghost" size="sm" @click="runEditorAction(() => editor.chain().focus().toggleSuperscript().run())" />
                 </UTooltip>
                 <UTooltip text="Remove link">
-                  <UButton icon="i-lucide-unlink" color="neutral" variant="ghost" size="sm" @click="runEditorAction(() => editor.chain().focus().unsetLink().run())" />
+                  <UButton icon="i-lucide-unlink" color="neutral" variant="ghost" size="sm" @click="runEditorAction(() => removeSelectedLink(editor))" />
                 </UTooltip>
               </div>
             </div>
